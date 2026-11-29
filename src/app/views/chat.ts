@@ -132,6 +132,9 @@ function fmtDuration(ms: number): string {
 
 const elapsed = (createdAt: number): string => fmtDuration(Date.now() - createdAt);
 
+const messageTime = (at: number): string =>
+  new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
 /** A step only shows its time once it has run for more than a second. */
 const TIMER_MIN_MS = 1000;
 
@@ -669,6 +672,7 @@ function renderMessage(cm: ChatMessage, ui: PartUi, view: SessionView, anim: str
     const meta: string[] = [];
     if (shown !== undefined) meta.push(shown.model);
     if (cm.message.status !== "complete") meta.push(cm.message.status);
+    if (cm.message.role === "user" || assistant) meta.push(messageTime(cm.message.createdAt));
     const copyable = cm.message.status === "complete" && copyText(cm) !== "";
     const forkable = cm.message.status === "complete" && (cm.message.role === "user" || assistant);
     if (meta.length > 0 || copyable || forkable) {

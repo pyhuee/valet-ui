@@ -772,7 +772,11 @@ describe("load animation reach", () => {
     }
   };
   const textOf = (n: unknown): string =>
-    n instanceof FakeEl ? n.textContent + n.children.map(textOf).join("") : String(n);
+    n instanceof FakeEl
+      ? (n.attrs.get("class") ?? "").split(" ").includes("meta")
+        ? ""
+        : n.textContent + n.children.map(textOf).join("")
+      : String(n);
   function harness() {
     const root = new FakeEl("div");
     const chat = createChat(root as unknown as HTMLElement, {
@@ -1479,6 +1483,24 @@ describe("session actions", () => {
       const target = { closest: (sel: string) => (sel === ".fork-btn" ? btn : null) };
       findByClass(root, "messages")?.dispatch("click", { target });
       expect(forks).toEqual(["msg_1"]);
+    });
+  });
+
+  test("user and assistant footers show the message time", () => {
+    withActions((root, chat) => {
+      const at = new Date(2026, 5, 4, 9, 7).getTime();
+      const timed = (id: string, seq: number, role: "user" | "assistant"): ChatMessage => ({
+        message: { ...message, id, seq, role, createdAt: at },
+        parts: [{ ...textPart(), id: `prt_${id}`, messageId: id }],
+      });
+      chat.update(
+        { ...viewWith([]), messages: [timed("msg_user", 1, "user"), timed("msg_agent", 2, "assistant")] },
+        [],
+      );
+      const stamp = new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      const metas = root.querySelectorAll(".meta");
+      expect(metas).toHaveLength(2);
+      for (const meta of metas) expect(text(meta)).toContain(stamp);
     });
   });
 
