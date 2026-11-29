@@ -488,11 +488,16 @@ button.chip:active:not(:disabled) { transform: none; }
 @keyframes row-close { from { background-color: var(--raised); color: var(--text); } }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--st-done); }
 .dot.running { background: var(--st-run); animation: pulse 1.4s ease-in-out infinite; }
-.dot.attention { background: var(--st-need); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-need) 30%, transparent); }
+.dot.attention { background: var(--st-need); animation: attention-flash 1s ease-in-out infinite; }
+@keyframes attention-flash {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-need) 34%, transparent), 0 0 10px color-mix(in srgb, var(--st-need) 70%, transparent); }
+  50% { opacity: .35; box-shadow: 0 0 0 1px color-mix(in srgb, var(--st-need) 12%, transparent); }
+}
 .dot.stale { background: var(--faint); }
 .dot.failed { background: var(--danger); }
 .dot.pop { animation: dot-pop .36s var(--ease-focus); }
 .dot.running.pop { animation: dot-pop .36s var(--ease-focus), pulse 1.4s ease-in-out .36s infinite; }
+.dot.attention.pop { animation: dot-pop .36s var(--ease-focus), attention-flash 1s ease-in-out .36s infinite; }
 @keyframes dot-pop { from { opacity: .3; transform: scale(.3); } 55% { transform: scale(1.2); } }
 .session-row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .session-row .meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--faint); }

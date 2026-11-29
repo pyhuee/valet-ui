@@ -259,6 +259,39 @@ function unreadSessions(): Set<string> {
 
 // Sessions whose run said it is waiting on the user (approval, question).
 const attention = new Set<string>();
+const pendingInteractions = new Map<string, Set<string>>();
+
+function syncAttention(id: string): void {
+  const pending = pendingInteractions.get(id);
+  if (pending !== undefined && pending.size > 0) attention.add(id);
+  else attention.delete(id);
+}
+
+function noteInteraction(id: string, part: Part): void {
+  const data = part.data;
+  if (data.type !== "interaction-request" && data.type !== "interaction-response") return;
+  let pending = pendingInteractions.get(id);
+  if (pending === undefined) {
+    pending = new Set<string>();
+    pendingInteractions.set(id, pending);
+  }
+  if (data.type === "interaction-request") pending.add(data.interactionId);
+  else pending.delete(data.interactionId);
+  syncAttention(id);
+}
+
+function setPendingInteractions(id: string, interactions: { id: string; status: string }[]): void {
+  pendingInteractions.set(
+    id,
+    new Set(
+      interactions
+        .filter((interaction) => interaction.status === "pending")
+        .map((interaction) => interaction.id),
+    ),
+  );
+  syncAttention(id);
+}
+
 // Sessions with a run in flight, for every session, so the dot survives switching away.
 const inFlight = new Set<string>();
 
@@ -267,10 +300,19 @@ function indicatorFor(s: Session): Indicator {
   const pending = open?.messages.some((cm) =>
     cm.parts.some((p) => p.data.type === "tool-call" && p.data.status === "pending"),
   );
+  const waiting =
+    open?.messages.some((cm) => {
+      const answered = new Set(
+        cm.parts.flatMap((p) => (p.data.type === "interaction-response" ? [p.data.interactionId] : [])),
+      );
+      return cm.parts.some(
+        (p) => p.data.type === "interaction-request" && !answered.has(p.data.interactionId),
+      );
+    }) === true;
   return sessionIndicator(
     s,
     {
-      attention: attention.has(s.id) || pending === true,
+      attention: attention.has(s.id) || pending === true || waiting,
       running: inFlight.has(s.id) || open?.activeRunId != null,
     },
     Date.now(),
@@ -458,6 +500,7 @@ function refreshStateSoon(): void {
       .then((state) => {
         if (app.view?.session.id !== view.session.id) return;
         applySessionState(view, state);
+        setPendingInteractions(view.session.id, state.pendingInteractions);
         scheduleRender();
       })
       .catch(() => {});
@@ -468,6 +511,15 @@ async function loadSessions(): Promise<void> {
   if (app.projectId === null) return;
   app.sessions = sortSessions(await api.listSessions(app.projectId));
   syncTopics();
+  for (const session of app.sessions.filter((s) => s.status === "running")) {
+    api
+      .getSessionState(session.id)
+      .then((state) => {
+        setPendingInteractions(session.id, state.pendingInteractions);
+        scheduleRender();
+      })
+      .catch(() => {});
+  }
 }
 
 const sessionKey = (projectId: string): string => `valet-ui.session.${projectId}`;
@@ -868,12 +920,18 @@ function onEvent(topic: string, name: string, data: unknown): void {
 
   if (!topic.startsWith("session:")) return;
   if (opening.push(id, { name, data })) return;
+  if (name === "message.create") {
+    for (const part of (data as { parts?: Part[] }).parts ?? []) noteInteraction(id, part);
+  } else if (name === "part.update") {
+    noteInteraction(id, (data as { part: Part }).part);
+  } else if (name === "run.end") {
+    pendingInteractions.set(id, new Set());
+    syncAttention(id);
+  }
   if (name === "run.status") {
     const status = (data as RunStatus).status;
     if (needsUser(status)) attention.add(id);
-    else attention.delete(id);
-  } else if (name === "run.end" || name === "run.start" || name === "message.create") {
-    attention.delete(id);
+    else if ((pendingInteractions.get(id)?.size ?? 0) === 0) attention.delete(id);
   }
   if (name === "run.start") inFlight.add(id);
   else if (name === "run.end") inFlight.delete(id);
@@ -892,6 +950,8 @@ function onEvent(topic: string, name: string, data: unknown): void {
         break;
       case "part.update": {
         const p = data as { messageId: string; part: Part };
+        if (p.part.data.type === "interaction-request" || p.part.data.type === "interaction-response")
+          refreshStateSoon();
         if (!applyPartUpdate(view, p.messageId, p.part)) refetchMessagesSoon();
         else scheduleRender();
         break;

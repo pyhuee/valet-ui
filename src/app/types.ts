@@ -106,6 +106,17 @@ export type PartData =
   | { type: "file"; blobId: string; name: string; mime: string }
   | { type: "notice"; level: "info" | "warn" | "error"; text: string }
   | {
+      type: "interaction-request";
+      interactionId: string;
+      request: {
+        kind: "permission" | "question" | "input";
+        title: string;
+        summary?: string;
+        detail?: unknown;
+      };
+    }
+  | { type: "interaction-response"; interactionId: string; response: unknown }
+  | {
       type: "compaction";
       by: string;
       status: "in_progress" | "completed" | "failed" | "cancelled";
