@@ -1064,7 +1064,9 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
             onSelect: () => cb.onMove(p.id),
           })),
         });
-      sections.push({ items: [{ label: "Delete", lead: icon("trash"), onSelect: () => cb.onDelete() }] });
+      sections.push({
+        items: [{ label: "Delete", lead: icon("trash"), danger: true, onSelect: () => cb.onDelete() }],
+      });
       return sections;
     },
     "session-actions",

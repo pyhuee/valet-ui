@@ -14,6 +14,8 @@ export interface MenuItem {
   label: string;
   lead?: HTMLElement;
   selected?: boolean;
+  /** Red styling for destructive rows like Delete. */
+  danger?: boolean;
   /** A switch row: shows `toggle` as its state, flips it on select and leaves the menu open. */
   toggle?: boolean;
   onSelect(): void;
@@ -263,7 +265,7 @@ export function popover(
       for (const [index, it] of s.items.entries()) {
         const toggled = it.toggle !== undefined;
         const b = el("button", {
-          class: `menu-item${it.selected === true ? " selected" : ""}`,
+          class: `menu-item${it.selected === true ? " selected" : ""}${it.danger === true ? " danger" : ""}`,
           role: toggled ? "menuitemcheckbox" : "menuitemradio",
           "aria-checked": String(toggled ? it.toggle === true : it.selected === true),
         });

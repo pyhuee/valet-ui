@@ -55,11 +55,19 @@ function show(id: string, trigger: HTMLElement, actions: SessionMenuActions): vo
   const menu = el(
     "div",
     { class: "menu session-menu", role: "menu" },
-    menuItem(actions.isPinned(id) ? "Unpin" : "Pin", "pin", () => pick((a) => a.onPin(id))),
-    menuItem("Rename", "pencil", () => pick((a) => a.onRename(id))),
-    menuItem("Fork", "branch", () => pick((a) => a.onFork(id))),
+    el(
+      "div",
+      { class: "menu-section" },
+      menuItem(actions.isPinned(id) ? "Unpin" : "Pin", "pin", () => pick((a) => a.onPin(id))),
+      menuItem("Rename", "pencil", () => pick((a) => a.onRename(id))),
+      menuItem("Fork", "branch", () => pick((a) => a.onFork(id))),
+    ),
     ...moveItems(id, actions),
-    menuItem("Delete", "trash", () => pick((a) => a.onDelete(id)), "danger"),
+    el(
+      "div",
+      { class: "menu-section" },
+      menuItem("Delete", "trash", () => pick((a) => a.onDelete(id)), "danger"),
+    ),
   );
   document.body.append(menu);
   open = { id, trigger, menu, actions };
@@ -76,8 +84,12 @@ function moveItems(id: string, actions: SessionMenuActions): HTMLElement[] {
   const targets = actions.projects.filter((p) => p.id !== actions.projectId);
   if (targets.length === 0) return [];
   return [
-    el("div", { class: "menu-title", text: "Move to project" }),
-    ...targets.map((p) => menuItem(p.name, "folder", () => pick((a) => a.onMove(id, p.id)))),
+    el(
+      "div",
+      { class: "menu-section" },
+      el("div", { class: "menu-title", text: "Move to project" }),
+      ...targets.map((p) => menuItem(p.name, "folder", () => pick((a) => a.onMove(id, p.id)))),
+    ),
   ];
 }
 
