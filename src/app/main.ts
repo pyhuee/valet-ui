@@ -1024,10 +1024,10 @@ async function startApp(): Promise<void> {
     },
     onCompact: compactOpen,
     onStop: () => {
-      const runId = app.view?.activeRunId;
-      if (runId == null) return;
+      const sessionId = app.view?.session.id;
+      if (sessionId == null) return;
       api
-        .cancelRun(runId)
+        .cancelAgent(sessionId)
         .catch((e: unknown) => toast(e instanceof Error ? e.message : "Couldn't stop reply"));
     },
     onModel: (sel) => {

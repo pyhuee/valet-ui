@@ -508,7 +508,16 @@ describe("newSessionView", () => {
 });
 
 describe("session state", () => {
-  const state = { queued: 3, model: { provider: "p", model: "m" } };
+  const state = {
+    compacting: false,
+    pendingInputs: [
+      { inputId: "m1", delivery: "queue" as const },
+      { inputId: "m2", delivery: "queue" as const },
+      { inputId: "m3", delivery: "queue" as const },
+    ],
+    pendingInteractions: [],
+    model: { provider: "p", model: "m" },
+  };
 
   test("sets the queue depth and seeds the context meter", () => {
     const view = newSessionView(session(), []);
@@ -530,7 +539,7 @@ describe("session state", () => {
     expect(view.activeRunId).toBe("run_1");
     applySessionState(view, { ...state, activeRunId: "run_2" });
     expect(view.activeRunId).toBe("run_1");
-    applySessionState(view, { ...state, queued: 0 });
+    applySessionState(view, { ...state, pendingInputs: [] });
     expect(view.queued).toBe(0);
     expect(view.activeRunId).toBe("run_1");
   });

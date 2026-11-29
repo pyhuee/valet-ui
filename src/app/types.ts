@@ -36,10 +36,27 @@ export interface SessionSettings {
   [key: string]: unknown;
 }
 
-/** GET /plugins/valet-agent/sessions/:id/state. */
+/** GET /plugins/valet-ui/agent/sessions/:id/state. */
 export interface SessionState {
   activeRunId?: string;
-  queued: number;
+  compacting: boolean;
+  pendingInputs: { inputId: string; delivery: "queue" | "interrupt" }[];
+  pendingInteractions: {
+    id: string;
+    sessionId: string;
+    runId: string;
+    status: "pending" | "resolved" | "expired";
+    kind: "permission" | "question" | "input";
+    title: string;
+    summary?: string;
+    detail?: unknown;
+    options?: {
+      id: string;
+      label: string;
+      tone?: "allow" | "deny" | "neutral";
+      persistence?: "once" | "session" | "always";
+    }[];
+  }[];
   model: { provider: string; model: string; effort?: string; fast?: boolean };
   usage?: Record<string, number>;
 }
@@ -130,7 +147,7 @@ export interface ModelInfo {
   hidden?: boolean;
   /** Catalog: false → omitted from the picker. */
   show?: boolean;
-  /** Added by hand in valet-agent's models config. */
+  /** Added by hand in the agent provider's models config. */
   custom?: boolean;
   /** Catalog: what the provider lists, before overrides; absent for custom models. */
   base?: ModelInfo;

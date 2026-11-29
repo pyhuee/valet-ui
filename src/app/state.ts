@@ -308,7 +308,7 @@ export function applyRunStatus(view: SessionView, runId: string, status: string)
 
 /** Seeds the view from the agent's session state. A run that finished or started while the request was in flight wins over its stale active-run answer, so the run is only adopted when the view has none. */
 export function applySessionState(view: SessionView, state: SessionState): void {
-  view.queued = state.queued;
+  view.queued = state.pendingInputs.length;
   if (view.activeRunId === null && state.activeRunId !== undefined) view.activeRunId = state.activeRunId;
   const tokens = state.usage?.contextTokens;
   if (view.contextTokens === null && typeof tokens === "number") view.contextTokens = tokens;

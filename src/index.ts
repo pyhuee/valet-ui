@@ -1,4 +1,5 @@
 import { definePlugin } from "@valethq/sdk";
+import { registerAgent } from "./agent";
 import { registerFiles } from "./files";
 import { registerSettings } from "./settings";
 import { startUiServer, type UiConfig, type UiServer } from "./server";
@@ -7,6 +8,7 @@ import { authorizeStreamRequest, registerStreamAuth } from "./stream-auth";
 export default definePlugin<UiConfig>({
   async activate(ctx) {
     registerSettings(ctx);
+    registerAgent(ctx);
     registerFiles(ctx);
     registerStreamAuth(ctx);
     const start = (config: UiConfig) =>
