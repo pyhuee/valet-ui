@@ -294,7 +294,27 @@ function setPendingInteractions(id: string, interactions: { id: string; status: 
 // Sessions with a run in flight, for every session, so the dot survives switching away.
 const inFlight = new Set<string>();
 // Sessions whose latest run ended cancelled, interrupted, or in error. A new run or a clean end clears it.
+const failedKey = (sessionId: string): string => `valet-ui.failed.${sessionId}`;
 const failedRuns = new Set<string>();
+try {
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith("valet-ui.failed.")) failedRuns.add(key.slice("valet-ui.failed.".length));
+  }
+} catch {
+  // private mode
+}
+
+function setFailed(id: string, failed: boolean): void {
+  if (failed) failedRuns.add(id);
+  else failedRuns.delete(id);
+  try {
+    if (failed) localStorage.setItem(failedKey(id), "1");
+    else localStorage.removeItem(failedKey(id));
+  } catch {
+    // private mode
+  }
+}
 
 function indicatorFor(s: Session): Indicator {
   const open = app.view?.session.id === s.id ? app.view : null;
@@ -915,7 +935,7 @@ function onEvent(topic: string, name: string, data: unknown): void {
       );
       syncTopics();
       if (app.view?.session.id === payload.session.id) app.view = null;
-      failedRuns.delete(payload.session.id);
+      setFailed(payload.session.id, false);
       pendingInteractions.delete(payload.session.id);
       attention.delete(payload.session.id);
     }
@@ -935,12 +955,11 @@ function onEvent(topic: string, name: string, data: unknown): void {
   }
   if (name === "run.start") {
     inFlight.add(id);
-    failedRuns.delete(id);
+    setFailed(id, false);
   } else if (name === "run.end") {
     inFlight.delete(id);
     const status = (data as { run: Run }).run.status;
-    if (status === "error" || status === "cancelled" || status === "interrupted") failedRuns.add(id);
-    else failedRuns.delete(id);
+    setFailed(id, status === "error" || status === "cancelled" || status === "interrupted");
   }
   const view = app.view;
   if (view !== null && view.session.id === id) {
