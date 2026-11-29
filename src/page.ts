@@ -509,6 +509,7 @@ button.chip:active:not(:disabled) { transform: none; }
 .session-row .meta .subs .icon { width: 11px; height: 11px; }
 .session-row .meta .subs.live { color: var(--st-run); }
 .session-row .meta .subs.need { color: var(--st-need); }
+.session-row .meta .subs.bad { color: var(--danger); }
 .session-row[data-unread="1"] .title { font-weight: 550; }
 .session-row .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .session-item { position: relative; display: flex; flex: none; }

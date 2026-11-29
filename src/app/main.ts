@@ -27,7 +27,6 @@ import {
   replaceMessages,
   type Indicator,
   type SessionView,
-  needsUser,
   sessionIndicator,
   isPinned,
   sortSessions,
@@ -257,7 +256,7 @@ function unreadSessions(): Set<string> {
   return out;
 }
 
-// Sessions whose run said it is waiting on the user (approval, question).
+// Sessions with a pending structured question, input request, or permission approval.
 const attention = new Set<string>();
 const pendingInteractions = new Map<string, Set<string>>();
 
@@ -294,6 +293,8 @@ function setPendingInteractions(id: string, interactions: { id: string; status: 
 
 // Sessions with a run in flight, for every session, so the dot survives switching away.
 const inFlight = new Set<string>();
+// Sessions whose latest run ended cancelled, interrupted, or in error. A new run or a clean end clears it.
+const failedRuns = new Set<string>();
 
 function indicatorFor(s: Session): Indicator {
   const open = app.view?.session.id === s.id ? app.view : null;
@@ -314,6 +315,7 @@ function indicatorFor(s: Session): Indicator {
     {
       attention: attention.has(s.id) || pending === true || waiting,
       running: inFlight.has(s.id) || open?.activeRunId != null,
+      failed: failedRuns.has(s.id),
     },
     Date.now(),
   );
@@ -913,6 +915,9 @@ function onEvent(topic: string, name: string, data: unknown): void {
       );
       syncTopics();
       if (app.view?.session.id === payload.session.id) app.view = null;
+      failedRuns.delete(payload.session.id);
+      pendingInteractions.delete(payload.session.id);
+      attention.delete(payload.session.id);
     }
     scheduleRender();
     return;
@@ -928,13 +933,15 @@ function onEvent(topic: string, name: string, data: unknown): void {
     pendingInteractions.set(id, new Set());
     syncAttention(id);
   }
-  if (name === "run.status") {
-    const status = (data as RunStatus).status;
-    if (needsUser(status)) attention.add(id);
-    else if ((pendingInteractions.get(id)?.size ?? 0) === 0) attention.delete(id);
+  if (name === "run.start") {
+    inFlight.add(id);
+    failedRuns.delete(id);
+  } else if (name === "run.end") {
+    inFlight.delete(id);
+    const status = (data as { run: Run }).run.status;
+    if (status === "error" || status === "cancelled" || status === "interrupted") failedRuns.add(id);
+    else failedRuns.delete(id);
   }
-  if (name === "run.start") inFlight.add(id);
-  else if (name === "run.end") inFlight.delete(id);
   const view = app.view;
   if (view !== null && view.session.id === id) {
     switch (name) {

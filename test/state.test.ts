@@ -17,7 +17,6 @@ import {
   newSessionView,
   replaceMessages,
   searchSessions,
-  needsUser,
   sessionIndicator,
   STALE_MS,
   timeAgo,
@@ -463,12 +462,14 @@ describe("EventBuffer", () => {
 describe("sessionIndicator", () => {
   const now = 10 * STALE_MS;
   const s = (over: Partial<Session> = {}) => session({ lastMessageAt: now - 1000, ...over });
-  const none = { attention: false, running: false };
+  const none = { attention: false, running: false, failed: false };
 
   test("finished, running, needs-you and stale", () => {
     expect(sessionIndicator(s(), none, now)).toBe("done");
     expect(sessionIndicator(s({ status: "running" }), none, now)).toBe("running");
-    expect(sessionIndicator(s(), { attention: false, running: true }, now)).toBe("running");
+    expect(sessionIndicator(s(), { attention: false, running: true, failed: false }, now)).toBe("running");
+    expect(sessionIndicator(s(), { attention: false, running: false, failed: true }, now)).toBe("failed");
+    expect(sessionIndicator(s(), { attention: true, running: false, failed: true }, now)).toBe("attention");
     expect(sessionIndicator(s({ status: "running" }), { attention: true, running: true }, now)).toBe(
       "attention",
     );
@@ -480,12 +481,6 @@ describe("sessionIndicator", () => {
       "stale",
     );
     expect(sessionIndicator(s({ status: "running", lastMessageAt: 0 }), none, now)).toBe("running");
-  });
-
-  test("needsUser spots approval and question statuses", () => {
-    expect(needsUser("waiting for approval")).toBe(true);
-    expect(needsUser("permission requested")).toBe(true);
-    expect(needsUser("running")).toBe(false);
   });
 });
 

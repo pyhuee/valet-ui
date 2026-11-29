@@ -326,7 +326,7 @@ export function forkSource(list: Session[], session: Session): Session | undefin
   return typeof id === "string" ? list.find((s) => s.id === id) : undefined;
 }
 
-export type Indicator = "running" | "attention" | "done" | "stale";
+export type Indicator = "running" | "attention" | "failed" | "done" | "stale";
 
 export const STALE_MS = 3 * 60 * 60 * 1000;
 
@@ -334,11 +334,12 @@ export const STALE_MS = 3 * 60 * 60 * 1000;
  * no activity for STALE_MS goes grey, otherwise it reads as finished. */
 export function sessionIndicator(
   session: Session,
-  opts: { attention: boolean; running: boolean },
+  opts: { attention: boolean; running: boolean; failed?: boolean },
   now: number,
 ): Indicator {
   if (opts.attention) return "attention";
   if (opts.running || session.status === "running") return "running";
+  if (opts.failed === true) return "failed";
   return now - (session.lastMessageAt ?? session.updatedAt) > STALE_MS ? "stale" : "done";
 }
 
@@ -350,10 +351,6 @@ export function timeAgo(at: number, now: number): string {
   if (m < 1440) return `${Math.floor(m / 60)}h`;
   return `${Math.floor(m / 1440)}d`;
 }
-
-/** Run-status text from a provider that means it is waiting on the user. */
-export const needsUser = (status: string): boolean =>
-  /approv|permission|question|input|waiting|confirm/i.test(status);
 
 /** Sessions sharing a displayed title get `#n` suffixes by createdAt order;
  * the oldest of each group stays unnumbered. */

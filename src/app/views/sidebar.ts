@@ -151,7 +151,14 @@ function ghost(item: HTMLElement, place: RowPlace, into: HTMLElement): void {
 }
 
 const rowLabel = (session: Session, dot: Indicator, suffix: number | undefined, now: number): string => {
-  const label = dot === "running" ? "Working" : timeAgo(session.lastResponseAt ?? session.createdAt, now);
+  const label =
+    dot === "running"
+      ? "Working"
+      : dot === "attention"
+        ? "Needs you"
+        : dot === "failed"
+          ? "Failed"
+          : timeAgo(session.lastResponseAt ?? session.createdAt, now);
   return suffix === undefined ? label : `${label} · #${suffix}`;
 };
 
@@ -215,7 +222,13 @@ export function renderSidebar(node: HTMLElement, p: SidebarProps): void {
     });
     const subs = childrenOf(p.sessions, session.id);
     const subDots = subs.map((s) => p.indicators.get(s.id));
-    const subState = subDots.includes("attention") ? " need" : subDots.includes("running") ? " live" : "";
+    const subState = subDots.includes("attention")
+      ? " need"
+      : subDots.includes("failed")
+        ? " bad"
+        : subDots.includes("running")
+          ? " live"
+          : "";
     row.append(
       el(
         "span",
