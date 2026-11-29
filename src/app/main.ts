@@ -330,19 +330,10 @@ function indicatorFor(s: Session): Indicator {
   const pending = open?.messages.some((cm) =>
     cm.parts.some((p) => p.data.type === "tool-call" && p.data.status === "pending"),
   );
-  const waiting =
-    open?.messages.some((cm) => {
-      const answered = new Set(
-        cm.parts.flatMap((p) => (p.data.type === "interaction-response" ? [p.data.interactionId] : [])),
-      );
-      return cm.parts.some(
-        (p) => p.data.type === "interaction-request" && !answered.has(p.data.interactionId),
-      );
-    }) === true;
   return sessionIndicator(
     s,
     {
-      attention: attention.has(s.id) || pending === true || waiting,
+      attention: attention.has(s.id) || pending === true || (open?.interactions.length ?? 0) > 0,
       running: inFlight.has(s.id) || open?.activeRunId != null,
       failed: failedRuns.has(s.id),
     },
