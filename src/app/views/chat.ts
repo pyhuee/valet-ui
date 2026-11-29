@@ -458,15 +458,13 @@ export function fileNode(d: FileData): HTMLElement {
   return imageFigures([d]);
 }
 
-/** What the copy button puts on the clipboard. A user message copies all its
- * text; a model message copies only its final response, the trailing run of
- * text after the last tool call or reasoning step. */
+/** What the copy button puts on the clipboard: every text part of the
+ * message, joined in order. Reasoning, tool calls and notices are left out. */
 export function copyText(cm: ChatMessage): string {
   const texts: string[] = [];
-  for (let i = cm.parts.length - 1; i >= 0; i--) {
-    const d = (cm.parts[i] as Part).data;
-    if (d.type === "text") texts.unshift(d.text);
-    else if (cm.message.role === "assistant" && (d.type === "tool-call" || d.type === "reasoning")) break;
+  for (const p of cm.parts) {
+    const d = (p as Part).data;
+    if (d.type === "text") texts.push(d.text);
   }
   return texts.join("\n\n").trim();
 }

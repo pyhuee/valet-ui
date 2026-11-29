@@ -55,14 +55,14 @@ describe("copyText", () => {
     updatedAt: 1,
   } as Message;
 
-  test("a model message copies only the text after its last tool call", () => {
+  test("a model message copies all of its text across tool calls", () => {
     const cm = msg("assistant", [
       textPart("Let me check."),
       toolPart(),
       textPart("Done."),
       textPart("All good."),
     ]);
-    expect(copyText(cm)).toBe("Done.\n\nAll good.");
+    expect(copyText(cm)).toBe("Let me check.\n\nDone.\n\nAll good.");
   });
 
   test("reasoning before the answer is left out", () => {
@@ -73,8 +73,8 @@ describe("copyText", () => {
     expect(copyText(msg("assistant", [reasoning, textPart("Answer")]))).toBe("Answer");
   });
 
-  test("a message with no trailing text has nothing to copy", () => {
-    expect(copyText(msg("assistant", [textPart("Looking."), toolPart()]))).toBe("");
+  test("a message ending in a tool call still copies its earlier text", () => {
+    expect(copyText(msg("assistant", [textPart("Looking."), toolPart()]))).toBe("Looking.");
   });
 
   test("a user message copies all its text", () => {
