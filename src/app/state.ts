@@ -1,5 +1,15 @@
 import { contentOf, type Piece, withContent } from "../chunking";
-import type { ChatMessage, Message, MessageDelta, Part, PartData, Run, Session, SessionState } from "./types";
+import type {
+  ChatMessage,
+  Interaction,
+  Message,
+  MessageDelta,
+  Part,
+  PartData,
+  Run,
+  Session,
+  SessionState,
+} from "./types";
 
 /** Where a chat that loads in pages stands: `older` is the next page to fetch going back, `null` at the start. */
 export interface Paging {
@@ -31,6 +41,8 @@ export interface SessionView {
   runErrors: Map<string, string>;
   /** Messages waiting behind the active run, from the agent's session state. */
   queued: number;
+  /** Permission requests and questions waiting on the user, oldest first, from the agent's session state. */
+  interactions: Interaction[];
   /** Placeholder shown while the session's messages are still being fetched. */
   loading: boolean;
   /** Set when the chat loads in pages ; `null` when `messages` is the whole window. */
@@ -55,6 +67,7 @@ export function newSessionView(session: Session, messages: ChatMessage[], loadin
     contextWindow: null,
     runErrors: new Map(),
     queued: 0,
+    interactions: [],
     loading,
     paging: null,
   };
@@ -285,6 +298,7 @@ export function applyRunEnd(view: SessionView, run: Run): void {
     view.activeRunId = null;
     view.runStatus = null;
   }
+  view.interactions = view.interactions.filter((i) => i.runId !== run.id);
   applyUsage(view, run);
 }
 
@@ -309,11 +323,17 @@ export function applyRunStatus(view: SessionView, runId: string, status: string)
 /** Seeds the view from the agent's session state. A run that finished or started while the request was in flight wins over its stale active-run answer, so the run is only adopted when the view has none. */
 export function applySessionState(view: SessionView, state: SessionState): void {
   view.queued = state.pendingInputs.length;
+  view.interactions = state.pendingInteractions.filter((i) => i.status === "pending");
   if (view.activeRunId === null && state.activeRunId !== undefined) view.activeRunId = state.activeRunId;
   const tokens = state.usage?.contextTokens;
   if (view.contextTokens === null && typeof tokens === "number") view.contextTokens = tokens;
   const win = state.usage?.contextWindow;
   if (view.contextWindow === null && typeof win === "number" && win > 0) view.contextWindow = win;
+}
+
+/** Forgets an interaction once it is answered, before the agent's next state snapshot says so. */
+export function dropInteraction(view: SessionView, interactionId: string): void {
+  view.interactions = view.interactions.filter((i) => i.id !== interactionId);
 }
 
 /** The session this one was forked from, when it is still in the list. */

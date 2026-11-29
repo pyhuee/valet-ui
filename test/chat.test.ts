@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { SessionView } from "../src/app/state";
 import type {
   ChatMessage,
+  Interaction,
   Message,
   Part,
   PartData,
@@ -379,6 +380,7 @@ describe("send error line", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -469,6 +471,7 @@ const viewWith = (parts: Part[]): SessionView => ({
   loading: false,
   paging: null,
   queued: 0,
+  interactions: [],
 });
 
 describe("tool output rendering", () => {
@@ -482,6 +485,7 @@ describe("tool output rendering", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -522,6 +526,7 @@ describe("loading placeholder", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -563,6 +568,7 @@ describe("message entrance", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -627,6 +633,7 @@ describe("render cost", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -772,6 +779,7 @@ describe("load animation reach", () => {
       onSend: () => Promise.resolve(true),
       onUpload: () => Promise.resolve("blb_1"),
       onStop() {},
+      onRespond: async () => true,
       onModel() {},
       onRename() {},
       onDelete() {},
@@ -883,6 +891,7 @@ describe("streaming updates", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -944,6 +953,7 @@ describe("composer attachments", () => {
         },
         onUpload: (file) => Promise.resolve(`blb_${file.name}`),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -993,6 +1003,7 @@ describe("composer attachments", () => {
         },
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -1024,6 +1035,7 @@ describe("composer attachments", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.reject(new Error("disk full")),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -1059,6 +1071,7 @@ describe("composer attachments", () => {
           return Promise.resolve("blb_1");
         },
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -1089,6 +1102,7 @@ describe("composer attachments", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -1210,6 +1224,7 @@ describe("message images", () => {
       onSend: () => Promise.resolve(true),
       onUpload: () => Promise.resolve("blb_1"),
       onStop() {},
+      onRespond: async () => true,
       onModel() {},
       onRename() {},
       onDelete() {},
@@ -1288,6 +1303,7 @@ describe("subagent sessions", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -1426,6 +1442,7 @@ describe("session actions", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -1513,6 +1530,7 @@ describe("custom parts", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -1664,6 +1682,7 @@ describe("model chip logos", () => {
         onSend: () => Promise.resolve(true),
         onUpload: () => Promise.resolve("blb_1"),
         onStop() {},
+        onRespond: async () => true,
         onModel() {},
         onRename() {},
         onDelete() {},
@@ -1757,6 +1776,7 @@ describe("composer drafts", () => {
       onSend,
       onUpload: () => Promise.resolve("blb_1"),
       onStop() {},
+      onRespond: async () => true,
       onModel() {},
       onRename() {},
       onDelete() {},
@@ -1891,4 +1911,220 @@ describe("composer drafts", () => {
       expect(reloaded.textarea.value).toBe("first message");
     }),
   );
+});
+
+describe("interaction dock", () => {
+  const allowOnce = { id: "allow", label: "Allow once", tone: "allow", persistence: "once" } as const;
+  const deny = { id: "deny", label: "Deny", tone: "deny", persistence: "once" } as const;
+  const interaction = (over: Partial<Interaction> = {}): Interaction => ({
+    id: "ix_1",
+    sessionId: "ses_1",
+    runId: "run_1",
+    status: "pending",
+    createdAt: 1,
+    kind: "permission",
+    title: "Run bun test",
+    summary: "Needs a port",
+    detail: { command: "bun test", cwd: "/repo" },
+    options: [allowOnce, deny],
+    ...over,
+  });
+  const waiting = (...interactions: Interaction[]): SessionView => ({
+    ...viewWith([]),
+    activeRunId: "run_1",
+    interactions,
+  });
+  const text = (n: FakeEl | FakeText | undefined): string =>
+    n === undefined
+      ? ""
+      : n instanceof FakeText
+        ? n.data
+        : n.textContent + n.children.map((c) => text(c as FakeEl | FakeText)).join("");
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const withDom = async (
+    fn: (
+      root: FakeEl,
+      chat: ReturnType<typeof createChat>,
+      calls: { responses: [string, unknown][]; sends: unknown[] },
+    ) => Promise<void> | void,
+  ): Promise<void> => {
+    const g = globalThis as Record<string, unknown>;
+    const saved = g.document;
+    g.document = {
+      createElement: (tag: string) => new FakeEl(tag),
+      createTextNode: (t: string) => new FakeText(t),
+    };
+    const calls = { responses: [] as [string, unknown][], sends: [] as unknown[] };
+    try {
+      const root = new FakeEl("div");
+      const chat = createChat(root as unknown as HTMLElement, {
+        onSend: async (parts) => {
+          calls.sends.push(parts);
+          return true;
+        },
+        onUpload: () => Promise.resolve("blb_1"),
+        onStop() {},
+        onRespond: async (id, response) => {
+          calls.responses.push([id, response]);
+          return true;
+        },
+        onModel() {},
+        onRename() {},
+        onDelete() {},
+        onFork() {},
+        onMove() {},
+        onCompact() {},
+        onToggleNav() {},
+        onOpenSession() {},
+        onLoadOlder() {},
+        onOpenFile: async () => true,
+        onOpenImages() {},
+      });
+      await fn(root, chat, calls);
+    } finally {
+      g.document = saved;
+    }
+  };
+  const buttons = (root: FakeEl) => root.querySelectorAll(".dock-btn");
+  const labels = (root: FakeEl) => buttons(root).map((b) => b.textContent);
+  const button = (root: FakeEl, label: string) =>
+    buttons(root).find((b) => b.textContent === label) as FakeEl;
+
+  test("a waiting permission takes over the composer and is answered with its option", async () => {
+    await withDom(async (root, chat, calls) => {
+      chat.update(waiting(interaction()), []);
+      const composer = findByClass(root, "composer") as FakeEl;
+      expect(composer.attrs.get("class")).toContain("asking");
+      expect(text(findByClass(root, "dock-title"))).toBe("Run bun test");
+      expect(text(findByClass(root, "dock-cmd"))).toBe("$ bun test\nin /repo");
+      expect(findTag(root, "textarea")?.attrs.get("placeholder")).toBe("…or tell it what to do instead.");
+      expect(labels(root)).toEqual(["Deny", "Allow once"]);
+      expect((findByClass(root, "send") as FakeEl).style.display).toBe("none");
+      expect((findByClass(root, "stop") as FakeEl).style.display).toBe("none");
+      button(root, "Allow once").click();
+      await settle();
+      expect(calls.responses).toEqual([["ix_1", { type: "option", optionId: "allow" }]]);
+      chat.update(waiting(), []);
+      expect(composer.attrs.get("class")).not.toContain("asking");
+      expect(findTag(root, "textarea")?.attrs.get("placeholder")).toBe("Message…");
+      expect(buttons(root)).toEqual([]);
+    });
+  });
+
+  test("typing over a permission denies it and then posts the text", async () => {
+    await withDom(async (root, chat, calls) => {
+      chat.update(waiting(interaction()), []);
+      const textarea = findTag(root, "textarea") as FakeEl;
+      textarea.value = "use --timeout instead";
+      textarea.dispatch("input", {});
+      expect(labels(root)).toEqual(["Allow once", "Deny and send"]);
+      expect((findByClass(root, "dock-hint") as FakeEl).style.display).toBe("");
+      button(root, "Deny and send").click();
+      await settle();
+      expect(calls.responses).toEqual([["ix_1", { type: "option", optionId: "deny" }]]);
+      expect(calls.sends).toEqual([[{ type: "text", text: "use --timeout instead" }]]);
+    });
+  });
+
+  test("a question is answered from the text box, which empties after", async () => {
+    await withDom(async (root, chat, calls) => {
+      chat.update(waiting(interaction({ kind: "question", title: "Which runner?", options: [] })), []);
+      const textarea = findTag(root, "textarea") as FakeEl;
+      expect(textarea.attrs.get("placeholder")).toBe("Your answer…");
+      expect((findByClass(root, "send") as FakeEl).style.display).toBe("");
+      textarea.value = "arm64";
+      textarea.dispatch("input", {});
+      (findByClass(root, "send") as FakeEl).click();
+      await settle();
+      expect(calls.responses).toEqual([["ix_1", { type: "text", text: "arm64" }]]);
+      expect(calls.sends).toEqual([]);
+      expect(textarea.value).toBe("");
+    });
+  });
+
+  test("an input request becomes a form that checks required fields before submitting", async () => {
+    await withDom(async (root, chat, calls) => {
+      chat.update(
+        waiting(
+          interaction({
+            kind: "input",
+            title: "Release details",
+            options: [{ id: "deny", label: "Decline", tone: "deny" }],
+            inputSchema: {
+              type: "object",
+              required: ["version"],
+              properties: { channel: { enum: ["stable", "beta"] }, version: { type: "string" } },
+            },
+          }),
+        ),
+        [],
+      );
+      expect((findTag(root, "textarea") as FakeEl).style.display).toBe("none");
+      expect(labels(root)).toEqual(["Decline", "Submit"]);
+      button(root, "Submit").click();
+      expect(text(findByClass(root, "send-error"))).toBe("version is required");
+      expect(calls.responses).toEqual([]);
+      const form = findByClass(root, "dock-form") as FakeEl;
+      (findTag(form, "input") as FakeEl).value = "0.14.2";
+      ((findByClass(form, "dock-pills") as FakeEl).children[1] as FakeEl).click();
+      button(root, "Submit").click();
+      await settle();
+      expect(calls.responses).toEqual([
+        ["ix_1", { type: "values", values: { channel: "beta", version: "0.14.2" } }],
+      ]);
+    });
+  });
+
+  test("several waiting requests are stepped through, oldest first", async () => {
+    await withDom((root, chat) => {
+      chat.update(
+        waiting(interaction(), interaction({ id: "ix_2", title: "Edit kernel.ts", detail: undefined })),
+        [],
+      );
+      const step = findByClass(root, "dock-step") as FakeEl;
+      expect(step.style.display).toBe("");
+      expect(text(step)).toBe("1 of 2");
+      (findByClass(step, "icon-btn") as FakeEl).click();
+      expect(text(findByClass(root, "dock-title"))).toBe("Edit kernel.ts");
+      expect(text(step)).toBe("2 of 2");
+    });
+  });
+
+  test("the timeline shows a request as waiting, then its answer, or expired once its run is gone", async () => {
+    const request = {
+      ...toolPart(),
+      id: "prt_q",
+      type: "interaction-request" as const,
+      data: {
+        type: "interaction-request" as const,
+        interactionId: "ix_1",
+        request: { kind: "permission" as const, title: "Run bun test", options: [allowOnce, deny] },
+      },
+    };
+    const answer = {
+      ...toolPart(),
+      id: "prt_a",
+      type: "interaction-response" as const,
+      data: {
+        type: "interaction-response" as const,
+        interactionId: "ix_1",
+        response: { type: "option" as const, optionId: "deny" },
+      },
+    };
+    const statusOf = async (view: SessionView): Promise<[string, string | undefined]> => {
+      let out: [string, string | undefined] = ["", undefined];
+      await withDom((root, chat) => {
+        chat.update(view, []);
+        const status = findByClass(findByClass(root, "messages") as FakeEl, "status");
+        out = [text(status), status?.attrs.get("class")];
+      });
+      return out;
+    };
+    expect(await statusOf({ ...viewWith([request]), interactions: [interaction()] })).toEqual([
+      "waiting for you",
+      "status need",
+    ]);
+    expect(await statusOf(viewWith([request, answer]))).toEqual(["deny", "status denied"]);
+    expect(await statusOf(viewWith([request]))).toEqual(["expired", "status expired"]);
+  });
 });

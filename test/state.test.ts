@@ -9,6 +9,7 @@ import {
   applyRunStart,
   applyRunUpdate,
   applySessionState,
+  dropInteraction,
   EventBuffer,
   forkSource,
   hasPartial,
@@ -661,5 +662,41 @@ describe("pinned sessions", () => {
   test("isPinned reads settings.ui.pinned", () => {
     expect(isPinned(at("a", 1, true))).toBe(true);
     expect(isPinned(at("a", 1))).toBe(false);
+  });
+});
+
+describe("waiting interactions", () => {
+  const interaction = (id: string, runId: string, status: "pending" | "resolved" = "pending") => ({
+    id,
+    sessionId: "ses_1",
+    runId,
+    status,
+    kind: "permission" as const,
+    title: "Run bun test",
+    createdAt: 1,
+  });
+  const state = (pendingInteractions: ReturnType<typeof interaction>[]) => ({
+    compacting: false,
+    pendingInputs: [],
+    pendingInteractions,
+    model: { provider: "p", model: "m" },
+  });
+
+  test("the agent's state sets the waiting list, keeping only pending requests", () => {
+    const view = newSessionView(session(), []);
+    applySessionState(view, state([interaction("ix_1", "run_1"), interaction("ix_2", "run_1", "resolved")]));
+    expect(view.interactions.map((i) => i.id)).toEqual(["ix_1"]);
+  });
+
+  test("an answered request leaves at once, and a run's end takes its requests with it", () => {
+    const view = newSessionView(session(), []);
+    applySessionState(
+      view,
+      state([interaction("ix_1", "run_1"), interaction("ix_2", "run_1"), interaction("ix_3", "run_2")]),
+    );
+    dropInteraction(view, "ix_1");
+    expect(view.interactions.map((i) => i.id)).toEqual(["ix_2", "ix_3"]);
+    applyRunEnd(view, run("run_1", { status: "cancelled" }));
+    expect(view.interactions.map((i) => i.id)).toEqual(["ix_3"]);
   });
 });

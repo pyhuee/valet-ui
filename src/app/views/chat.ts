@@ -7,6 +7,14 @@ import type { FileRef } from "../file-ref";
 import { loadDraft, saveDraft } from "../drafts";
 import { expandOutgoingEmoji } from "../emoji-send";
 import { renderMarkdown } from "../markdown";
+import {
+  answersWithText,
+  commandOf,
+  denyOption,
+  extraSummary,
+  type InteractionOutcome,
+  interactionOutcomes,
+} from "../interactions";
 import { enter, focusDuration, glide, streamIn } from "../motion";
 import { groupModels, type ModelFamily, pickEffort } from "../models";
 import type { SessionView } from "../state";
@@ -19,9 +27,20 @@ import {
   type SubRow,
   type ToolData,
 } from "../subagents";
-import type { ChatMessage, Part, PartData, PartInput, PartType, Project, ProviderModels } from "../types";
+import type {
+  ChatMessage,
+  Interaction,
+  InteractionResponse,
+  Part,
+  PartData,
+  PartInput,
+  PartType,
+  Project,
+  ProviderModels,
+} from "../types";
 import { createAttachments, filePart } from "./attachments";
 import { emojiSuggestions } from "./emoji-suggestions";
+import { createDock } from "./interaction-dock";
 import {
   copyImage,
   type FileData,
@@ -45,6 +64,8 @@ export interface ChatCallbacks {
   onSend(parts: PartInput[], clientMessageId: string): Promise<boolean>;
   onUpload(file: File): Promise<string>;
   onStop(): void;
+  /** Answers a waiting permission request or question; resolves true when the agent took the answer. */
+  onRespond(interactionId: string, response: InteractionResponse): Promise<boolean>;
   onModel(sel: ModelSel): void;
   onRename(): void;
   onDelete(): void;
@@ -189,6 +210,8 @@ interface PartUi {
   showAll: Map<string, boolean>;
   bodyStick: Map<string, boolean>;
   partTypes: Map<string, PartType>;
+  /** interaction id -> where that request stands. */
+  outcomes: Map<string, InteractionOutcome>;
   refresh(): void;
 }
 
@@ -380,6 +403,38 @@ function subagentCard(part: Part, d: ToolData, rows: SubRow[]): HTMLElement {
   return card;
 }
 
+type RequestData = Extract<PartData, { type: "interaction-request" }>;
+
+/** A permission request or question in the timeline: waiting, the answer it got, or expired with its run. */
+function interactionRow(part: Part, d: RequestData, ui: PartUi): HTMLElement {
+  const outcome = ui.outcomes.get(d.interactionId) ?? { state: "expired" };
+  const [cls, label] =
+    outcome.state === "waiting"
+      ? ["need", "waiting for you"]
+      : outcome.state === "expired"
+        ? ["expired", "expired"]
+        : [outcome.denied ? "denied" : "answered", outcome.label];
+  const body: HTMLElement[] = [];
+  const summary = extraSummary(d.request);
+  if (summary !== undefined) body.push(el("p", { class: "ix-sum", text: summary }));
+  const cmd = commandOf(d.request.detail);
+  if (cmd !== undefined)
+    body.push(el("pre", { text: `$ ${cmd.command}${cmd.cwd === undefined ? "" : `\nin ${cmd.cwd}`}` }));
+  else if (d.request.kind === "permission" && d.request.detail !== undefined)
+    body.push(el("pre", { text: JSON.stringify(d.request.detail, null, 2) ?? "" }));
+  if (outcome.state === "answered" && outcome.response.type !== "option")
+    body.push(
+      el("pre", {
+        class: "ix-answer",
+        text:
+          outcome.response.type === "text"
+            ? outcome.response.text
+            : JSON.stringify(outcome.response.values, null, 2),
+      }),
+    );
+  return partRow(part, d.request.title, cls, label, false, ui, ...body);
+}
+
 function renderPart(part: Part, ui: PartUi): HTMLElement | null {
   const d = part.data;
   if (d.type === "tool-call" && isSubagentCall(d)) return subagentCard(part, d, ui.subs.get(part.id) ?? []);
@@ -419,6 +474,8 @@ function renderPart(part: Part, ui: PartUi): HTMLElement | null {
       return fileNode(d);
     case "custom":
       return customPart(part, d, ui);
+    case "interaction-request":
+      return interactionRow(part, d, ui);
     default:
       return null;
   }
@@ -478,6 +535,13 @@ function metaModel(cm: ChatMessage): { provider: string; model: string } | undef
     : undefined;
 }
 
+const outcomeKey = (o: InteractionOutcome | undefined): string =>
+  o === undefined
+    ? ""
+    : o.state === "answered"
+      ? `${o.label}${o.denied}${JSON.stringify(o.response)}`
+      : o.state;
+
 /** Changes whenever a message would render differently, so unchanged messages
  * keep their DOM (selection, scroll and hover survive streaming elsewhere). */
 function messageSig(
@@ -486,6 +550,7 @@ function messageSig(
   showAll: Map<string, boolean>,
   subs: Map<string, SubRow[]>,
   typesRev: number,
+  outcomes: Map<string, InteractionOutcome>,
 ): string {
   const parts = cm.parts.map((p) => {
     const d = p.data;
@@ -503,7 +568,9 @@ function messageSig(
                 ? d.status
                 : d.type === "custom"
                   ? `${d.kind}${d.title}${d.text.length}`
-                  : 0;
+                  : d.type === "interaction-request"
+                    ? outcomeKey(outcomes.get(d.interactionId))
+                    : 0;
     return `${p.id}:${p.status}:${d.type}:${size}:${p.partial ?? ""}`;
   });
   const err = cm.message.runId === null ? "" : (view.runErrors.get(cm.message.runId) ?? "");
@@ -774,6 +841,10 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   let tick: ReturnType<typeof setInterval> | undefined;
   /** Blobs of the chat just left, freed once the open chat has rendered. */
   let released: string[] = [];
+  /** The waiting request shown in the composer, if any. */
+  let asking: Interaction | null = null;
+  /** An answer is on its way to the agent. */
+  let responding = false;
 
   const familyLogos = (f: ModelFamily) => logosFor(`${f.label} ${f.key}`, f.provider, f.providerIcon);
   /** Picker rows show the model's own mark only, never the harness's. */
@@ -859,14 +930,23 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   );
 
   const syncSend = (): void => {
-    send.disabled = textarea.value.trim() === "" && attachments.list().length === 0;
+    send.disabled = responding || (textarea.value.trim() === "" && attachments.list().length === 0);
   };
   const attachments = createAttachments({
     upload: cb.onUpload,
     onError: (message) => setSendError(message),
     onChange: syncSend,
   });
-  const doSend = (): void => {
+  /** Empties the composer when it still holds the text that just went out. */
+  const clearSent = (text: string): void => {
+    if (textarea.value.trim() === text) {
+      textarea.value = "";
+      textarea.style.height = "";
+      saveDraft(sessionId, "");
+    }
+    syncDock();
+  };
+  const sendMessage = (): void => {
     const text = textarea.value.trim();
     const sent = attachments.list();
     if (text === "" && sent.length === 0) return;
@@ -885,11 +965,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
       .then(
         (ok) => {
           if (!ok) return;
-          if (textarea.value.trim() === text) {
-            textarea.value = "";
-            textarea.style.height = "";
-            saveDraft(sessionId, "");
-          }
+          clearSent(text);
           if (from !== sessionId && loadDraft(from).trim() === text) saveDraft(from, "");
           attachments.drop(sent);
           if (draftId === id) draftId = null;
@@ -899,6 +975,55 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
       )
       .finally(() => sending--);
   };
+  const respond = async (ask: Interaction, response: InteractionResponse): Promise<boolean> => {
+    if (responding) return false;
+    responding = true;
+    syncDock();
+    try {
+      return await cb.onRespond(ask.id, response);
+    } finally {
+      responding = false;
+      syncDock();
+    }
+  };
+  /** Refuses the request, then posts the typed text so the agent reads why and what to do instead. */
+  const denyAndSend = (ask: Interaction, optionId: string): void => {
+    void respond(ask, { type: "option", optionId }).then((ok) => {
+      if (ok) sendMessage();
+    });
+  };
+  /** Send answers a question, refuses a permission when text is typed over it, and otherwise posts a message. */
+  const doSend = (): void => {
+    const ask = asking;
+    const text = textarea.value.trim();
+    if (ask !== null && answersWithText(ask)) {
+      if (text === "") return;
+      void respond(ask, { type: "text", text }).then((ok) => {
+        if (ok) clearSent(text);
+      });
+      return;
+    }
+    const deny = ask?.kind === "permission" ? denyOption(ask) : undefined;
+    if (ask !== null && deny !== undefined && text !== "") denyAndSend(ask, deny.id);
+    else sendMessage();
+  };
+  const dock = createDock({
+    onAction: (ask, action) => {
+      if (action.type === "option") void respond(ask, { type: "option", optionId: action.option.id });
+      else if (action.type === "deny-and-send") denyAndSend(ask, action.option.id);
+      else {
+        const form = dock.values();
+        if ("error" in form) setSendError(form.error);
+        else
+          void respond(ask, { type: "values", values: form.values }).then((ok) => {
+            if (ok) setSendError(null);
+          });
+      }
+    },
+    onStep: () => syncDock(),
+  });
+  const dockHint = el("span", { class: "dock-hint", text: "Sending denies this and posts your message" });
+  dockHint.style.display = "none";
   send.addEventListener("click", doSend);
   stop.addEventListener("click", () => cb.onStop());
   navToggle.addEventListener("click", () => cb.onToggleNav());
@@ -922,7 +1047,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   textarea.value = loadDraft(null);
   textarea.addEventListener("input", () => {
     fit();
-    syncSend();
+    syncDock();
     saveDraft(sessionId, textarea.value);
   });
   textarea.addEventListener("paste", (ev) => {
@@ -1073,27 +1198,50 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   );
   sessionMenu.style.display = "none";
 
-  const composerWrap = el(
+  const composer = el(
     "div",
-    { class: "composer-wrap" },
-    connLine,
-    sendErr,
+    { class: "composer" },
+    emojiMenu.panel,
+    dock.head,
+    attachments.row,
+    dock.form,
+    textarea,
     el(
       "div",
-      { class: "composer" },
-      emojiMenu.panel,
-      attachments.row,
-      textarea,
-      el(
-        "div",
-        { class: "composer-bar" },
-        el("div", { class: "controls" }, attachMenu, modelMenu, effortMenu),
-        el("div", { class: "actions" }, queuedBadge, contextBar, stop, send),
-      ),
-      imageInput,
-      fileInput,
+      { class: "composer-bar" },
+      el("div", { class: "controls" }, attachMenu, modelMenu, effortMenu),
+      dockHint,
+      el("div", { class: "actions" }, queuedBadge, contextBar, dock.buttons, stop, send),
     ),
+    imageInput,
+    fileInput,
   );
+  const composerWrap = el("div", { class: "composer-wrap" }, connLine, sendErr, composer);
+
+  /** Docks the oldest waiting request (or the one stepped to) in the composer, and fits the composer around it. */
+  function syncDock(): void {
+    const typed = textarea.value.trim() !== "";
+    asking = dock.update(current?.interactions ?? [], typed, responding);
+    if (asking === null) composer.classList.remove("asking");
+    else composer.classList.add("asking");
+    const deny = asking === null ? undefined : denyOption(asking);
+    textarea.setAttribute(
+      "placeholder",
+      asking === null
+        ? "Message…"
+        : asking.kind === "permission"
+          ? "…or tell it what to do instead."
+          : "Your answer…",
+    );
+    textarea.style.display = asking?.kind === "input" && asking.inputSchema !== undefined ? "none" : "";
+    setShown(dockHint, asking?.kind === "permission" && typed && deny !== undefined);
+    send.style.display =
+      asking === null || answersWithText(asking) || (asking.kind === "permission" && deny === undefined)
+        ? ""
+        : "none";
+    setShown(stop, current?.activeRunId != null && deny === undefined);
+    syncSend();
+  }
   const main = el(
     "div",
     { class: "main" },
@@ -1192,12 +1340,14 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
       }
     }
     const bound = bindSubs(view.messages, subs);
+    const outcomes = interactionOutcomes(view);
     const ui: PartUi = {
       subs: bound,
       openState,
       showAll,
       bodyStick,
       partTypes,
+      outcomes,
       refresh: () => {
         if (current !== null) renderMessages(current);
       },
@@ -1210,7 +1360,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     for (const cm of view.messages) {
       const id = cm.message.id;
       if (id === firstId) reachedFirst = true;
-      const sig = messageSig(cm, view, showAll, bound, typesRev);
+      const sig = messageSig(cm, view, showAll, bound, typesRev, outcomes);
       let hit = cache.get(id);
       if (hit === undefined || hit.sig !== sig) {
         // New messages animate in once; a re-render mid-entrance resumes it. History added above the
@@ -1421,9 +1571,8 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
             }),
           );
         }
-        setShown(stop, false);
         setContext(null);
-        syncSend();
+        syncDock();
         syncTick(false);
         releaseBlobs(released);
         released = [];
@@ -1452,7 +1601,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
         titleNum.style.display = "none";
       }
       rebuildModels(view.session.settings.model, providers);
-      setShown(stop, view.activeRunId !== null);
+      syncDock();
 
       setContext(view.contextTokens, contextWindow(view, providers));
       syncSend();

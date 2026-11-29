@@ -17,6 +17,7 @@ import {
   applyRunStatus,
   applyRunUpdate,
   applySessionState,
+  dropInteraction,
   EventBuffer,
   forkSource,
   hasPartial,
@@ -277,6 +278,14 @@ function noteInteraction(id: string, part: Part): void {
   if (data.type === "interaction-request") pending.add(data.interactionId);
   else pending.delete(data.interactionId);
   syncAttention(id);
+}
+
+const isInteractionPart = (part: Part): boolean =>
+  part.data.type === "interaction-request" || part.data.type === "interaction-response";
+
+/** An answer in the timeline takes its request out of the composer straight away. */
+function noteAnswer(view: SessionView, part: Part): void {
+  if (part.data.type === "interaction-response") dropInteraction(view, part.data.interactionId);
 }
 
 function setPendingInteractions(id: string, interactions: { id: string; status: string }[]): void {
@@ -968,7 +977,8 @@ function onEvent(topic: string, name: string, data: unknown): void {
         const p = data as { message: Message; parts: Part[] };
         applyMessageCreate(view, p.message, p.parts);
         noteSeen(id, p.message.createdAt);
-        if (p.message.role === "user") refreshStateSoon();
+        for (const part of p.parts) noteAnswer(view, part);
+        if (p.message.role === "user" || p.parts.some(isInteractionPart)) refreshStateSoon();
         break;
       }
       case "message.delta":
@@ -976,8 +986,8 @@ function onEvent(topic: string, name: string, data: unknown): void {
         break;
       case "part.update": {
         const p = data as { messageId: string; part: Part };
-        if (p.part.data.type === "interaction-request" || p.part.data.type === "interaction-response")
-          refreshStateSoon();
+        noteAnswer(view, p.part);
+        if (isInteractionPart(p.part)) refreshStateSoon();
         if (!applyPartUpdate(view, p.messageId, p.part)) refetchMessagesSoon();
         else scheduleRender();
         break;
@@ -1092,6 +1102,22 @@ async function startApp(): Promise<void> {
         app.chat?.setSendError(message);
         toast(message);
         return false;
+      }
+    },
+    onRespond: async (interactionId, response) => {
+      const view = app.view;
+      if (view === null) return false;
+      try {
+        await api.respondToInteraction(view.session.id, interactionId, response);
+        dropInteraction(view, interactionId);
+        if (app.view === view) scheduleRender();
+        app.chat?.setSendError(null);
+        return true;
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Couldn't send the answer");
+        return false;
+      } finally {
+        refreshStateSoon();
       }
     },
     onUpload: api.uploadBlob,

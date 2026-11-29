@@ -707,6 +707,8 @@ button.chip:active:not(:disabled) { transform: none; }
 .part-row .status.running { color: var(--accent); }
 .part-row .status.failed { color: var(--danger); }
 .part-row .status.error, .part-row .status.denied { color: var(--danger); }
+.part-row .status.need { color: var(--st-need); }
+.part-row .ix-sum { margin: 0 0 6px; color: var(--muted); }
 /* A step still running: a light sweeps across its status. */
 .part-row > summary .status[data-live], .sub-status[data-live] {
   --shim: var(--faint);
@@ -883,6 +885,48 @@ button.sub-row:hover .icon { color: var(--accent); transform: translateX(3px); }
 .composer .send:disabled .icon { transform: translateY(2px) scale(.9); }
 .composer .stop { --fx-from: scale(.7); --fx-blur: var(--blur-sm); background: var(--raised); color: var(--text); animation: focus-in var(--dur-focus-sm) var(--ease-focus); }
 .composer .stop .icon { width: 16px; height: 16px; }
+.composer.asking { border-color: color-mix(in srgb, var(--st-need) 32%, var(--border)); }
+.composer:not(.asking) :is(.dock-req, .dock-form-slot) { display: none; }
+.composer.asking .controls, .composer.asking .context-bar { display: none; }
+.dock-req { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px 14px; border-bottom: 1px solid var(--border); --fx-from: translateY(6px); --fx-blur: var(--blur-sm); animation: focus-in var(--dur-focus-sm) var(--ease-focus); }
+.dock-head { display: flex; align-items: center; gap: 9px; min-height: 26px; }
+.dock-head > .icon { width: 16px; height: 16px; color: var(--muted); }
+.dock-title { font-weight: 600; font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }
+.dock-step { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dock-step .icon-btn { width: 26px; height: 26px; }
+.dock-step .icon-btn .icon { width: 14px; height: 14px; }
+.dock-sum { color: var(--muted); font-size: 13.5px; margin-top: -4px; overflow-wrap: anywhere; }
+.dock-sum p { margin: 0 0 6px; }
+.dock-sum p:last-child { margin-bottom: 0; }
+.dock-cmd, .dock-detail pre { margin: 0; max-height: 200px; overflow-y: auto; padding: 10px 14px; background: var(--code); border: 1px solid var(--border); border-radius: 12px; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dock-cmd .cwd { color: var(--faint); font-size: 11.5px; }
+.dock-detail > summary { width: fit-content; cursor: pointer; font-size: 12px; color: var(--faint); list-style: none; }
+.dock-detail > summary::-webkit-details-marker { display: none; }
+.dock-detail > summary:hover { color: var(--text); }
+.dock-detail[open] > summary { margin-bottom: 8px; }
+.dock-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; padding: 14px 20px 6px; }
+.dock-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
+.dock-toggle { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; color: var(--text); cursor: pointer; }
+.dock-toggle .dock-hint-text { flex-basis: 100%; }
+.dock-hint-text { font-size: 11.5px; color: var(--faint); }
+.dock-field :is(input:not([type=checkbox]), select, textarea) { width: 100%; background: var(--raised); border: 1px solid var(--border); border-radius: var(--r-md); padding: 9px 12px; color: var(--text); font-size: 13.5px; resize: vertical; }
+.dock-field :is(input, select, textarea):focus { outline: none; border-color: var(--strong); }
+.dock-field textarea { font-family: var(--mono); font-size: 12.5px; }
+.dock-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.dock-pills button { padding: 5px 12px; border-color: transparent; font-size: 12.5px; color: var(--muted); }
+.dock-pills button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.dock-hint { flex: 1 1 auto; min-width: 0; padding-left: 12px; font-size: 12px; color: var(--muted); --fx-from: translateX(-4px); --fx-blur: 3px; animation: focus-in var(--dur-focus-sm) var(--ease-focus); }
+.dock-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.dock-buttons:empty { display: none; }
+.dock-btn { height: 34px; padding: 0 14px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.dock-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.dock-btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--bg)); }
+.dock-btn.outline { background: none; }
+.dock-btn.ghost { background: none; border-color: transparent; color: var(--muted); }
+.dock-btn.ghost:hover:not(:disabled) { color: var(--text); }
+.composer.asking .composer-bar { flex-wrap: wrap; }
+.composer.asking .actions { margin-left: auto; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+.composer.asking .dock-buttons { flex: 0 1 auto; min-width: 0; }
 .attach-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px 0; }
 .attach-chip {
   display: inline-flex;

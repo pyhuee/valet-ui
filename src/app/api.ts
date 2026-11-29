@@ -1,6 +1,7 @@
 import type {
   ChatMessage,
   CorePluginSettings,
+  InteractionResponse,
   ModelInfo,
   PartInput,
   PartType,
@@ -391,10 +392,7 @@ export const cancelAgent = (id: string): Promise<{ cancelledRunId?: string; drop
 export const respondToInteraction = (
   id: string,
   interactionId: string,
-  response:
-    | { type: "option"; optionId: string }
-    | { type: "text"; text: string }
-    | { type: "values"; values: Record<string, unknown> },
+  response: InteractionResponse,
 ): Promise<void> => req("POST", agentSession(id, "respond"), { interactionId, response });
 
 export type { CorePluginSettings };

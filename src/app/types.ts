@@ -36,27 +36,42 @@ export interface SessionSettings {
   [key: string]: unknown;
 }
 
+export interface InteractionOption {
+  id: string;
+  label: string;
+  tone?: "allow" | "deny" | "neutral";
+  persistence?: "once" | "session" | "always";
+}
+
+export interface InteractionRequest {
+  kind: "permission" | "question" | "input";
+  title: string;
+  summary?: string;
+  callId?: string;
+  detail?: unknown;
+  options?: InteractionOption[];
+  inputSchema?: Record<string, unknown>;
+}
+
+export type InteractionResponse =
+  | { type: "option"; optionId: string }
+  | { type: "text"; text: string }
+  | { type: "values"; values: Record<string, unknown> };
+
+export interface Interaction extends InteractionRequest {
+  id: string;
+  sessionId: string;
+  runId: string;
+  status: "pending" | "resolved" | "expired";
+  createdAt: number;
+}
+
 /** GET /plugins/valet-ui/agent/sessions/:id/state. */
 export interface SessionState {
   activeRunId?: string;
   compacting: boolean;
   pendingInputs: { inputId: string; delivery: "queue" | "interrupt" }[];
-  pendingInteractions: {
-    id: string;
-    sessionId: string;
-    runId: string;
-    status: "pending" | "resolved" | "expired";
-    kind: "permission" | "question" | "input";
-    title: string;
-    summary?: string;
-    detail?: unknown;
-    options?: {
-      id: string;
-      label: string;
-      tone?: "allow" | "deny" | "neutral";
-      persistence?: "once" | "session" | "always";
-    }[];
-  }[];
+  pendingInteractions: Interaction[];
   model: { provider: string; model: string; effort?: string; fast?: boolean };
   usage?: Record<string, number>;
 }
@@ -105,17 +120,13 @@ export type PartData =
     }
   | { type: "file"; blobId: string; name: string; mime: string }
   | { type: "notice"; level: "info" | "warn" | "error"; text: string }
+  | { type: "interaction-request"; interactionId: string; request: InteractionRequest }
   | {
-      type: "interaction-request";
+      type: "interaction-response";
       interactionId: string;
-      request: {
-        kind: "permission" | "question" | "input";
-        title: string;
-        summary?: string;
-        detail?: unknown;
-      };
+      response: InteractionResponse;
+      resolvedByPrincipalId?: string;
     }
-  | { type: "interaction-response"; interactionId: string; response: unknown }
   | {
       type: "compaction";
       by: string;
