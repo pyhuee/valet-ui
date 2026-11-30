@@ -54,6 +54,38 @@ export function streamIn(node: Element): void {
   );
 }
 
+const reshapes = new WeakMap<HTMLElement, Animation>();
+
+/** Runs `change`, then eases `node`'s height from what it was to what it is now. While it runs `node` gets `.reshaping`, which clips it and pins its content to the bottom edge, so content above is revealed or rolled away. */
+export function reshape(node: HTMLElement, change: () => void): void {
+  if (node.isConnected !== true || reducedMotion() || typeof node.animate !== "function") {
+    change();
+    return;
+  }
+  const from = node.getBoundingClientRect().height;
+  reshapes.get(node)?.cancel();
+  change();
+  const to = node.getBoundingClientRect().height;
+  if (Math.abs(to - from) < 1) {
+    reshapes.delete(node);
+    node.classList.remove("reshaping");
+    return;
+  }
+  node.classList.add("reshaping");
+  const a = node.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+    duration: focusDuration(),
+    easing: focusEasing(),
+  });
+  reshapes.set(node, a);
+  const end = (): void => {
+    if (reshapes.get(node) !== a) return;
+    reshapes.delete(node);
+    node.classList.remove("reshaping");
+  };
+  a.onfinish = end;
+  a.oncancel = end;
+}
+
 const glides = new WeakMap<Element, Animation>();
 
 /** A FLIP: `node` has just moved in the layout; it starts from `fromTop` (its old viewport top) and eases into place. */

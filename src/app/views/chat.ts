@@ -15,7 +15,7 @@ import {
   type InteractionOutcome,
   interactionOutcomes,
 } from "../interactions";
-import { enter, focusDuration, glide, streamIn } from "../motion";
+import { enter, focusDuration, glide, reshape, streamIn } from "../motion";
 import { groupModels, type ModelFamily, pickEffort } from "../models";
 import type { SessionView } from "../state";
 import {
@@ -1224,8 +1224,17 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
 
   /** Docks the oldest waiting request (or the one stepped to) in the composer, and fits the composer around it. */
   function syncDock(): void {
+    const list = current?.interactions ?? [];
+    const next = dock.peek(list);
+    // A request arriving, leaving or being swapped for another resizes the composer: it morphs between the two shapes.
+    if (next?.id !== asking?.id) {
+      reshape(composer, () => fitDock(list));
+      dock.settle(composer);
+    } else fitDock(list);
+  }
+  function fitDock(list: Interaction[]): void {
     const typed = textarea.value.trim() !== "";
-    asking = dock.update(current?.interactions ?? [], typed, responding);
+    asking = dock.update(list, typed, responding);
     if (asking === null) composer.classList.remove("asking");
     else composer.classList.add("asking");
     const deny = asking === null ? undefined : denyOption(asking);
