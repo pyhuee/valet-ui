@@ -239,18 +239,30 @@ export async function uploadBlob(file: File): Promise<string> {
   return id;
 }
 
+/** Where a stored blob is served through the UI's relay; the session cookie authorises it. */
+export const blobHref = (blobId: string): string => `/api/core/blobs/${encodeURIComponent(blobId)}`;
+
+async function fetchBlob(blobId: string): Promise<Response> {
+  const res = await fetch(blobHref(blobId), { credentials: "include" });
+  if (!res.ok) {
+    if (res.status === 401) hooks.onUnauthorized();
+    throw new ApiError(res.status, `HTTP ${res.status}`);
+  }
+  return res;
+}
+
+/** A stored blob's bytes, for previews that need to inspect or decode them. */
+export async function readBlob(blobId: string): Promise<Blob> {
+  return (await fetchBlob(blobId)).blob();
+}
+
 const blobUrls = new Map<string, Promise<string>>();
 
 /** An object URL for a stored blob, fetched once; used for image thumbnails. */
 export function blobUrl(blobId: string): Promise<string> {
   let url = blobUrls.get(blobId);
   if (url === undefined) {
-    url = fetch(`/api/core/blobs/${encodeURIComponent(blobId)}`, { credentials: "include" }).then(
-      async (res) => {
-        if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
-        return URL.createObjectURL(await res.blob());
-      },
-    );
+    url = fetchBlob(blobId).then(async (res) => URL.createObjectURL(await res.blob()));
     blobUrls.set(blobId, url);
     url.catch(() => blobUrls.delete(blobId));
   }

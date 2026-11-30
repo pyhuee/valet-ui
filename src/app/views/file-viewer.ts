@@ -1,5 +1,6 @@
 import { vncKey, vncLabel, vncUrl, type VncRef } from "../../vnc";
 import * as api from "../api";
+import { readAttachment, type ViewerFile } from "../blob-file";
 import { el } from "../dom";
 import { baseName, type FileRef, joinPath } from "../file-ref";
 import { highlightLines, langFor } from "../highlight";
@@ -24,6 +25,16 @@ export interface FileTarget extends FileRef {
   gallery?: Gallery;
 }
 
+/** A non-image attachment from the chat. */
+export interface BlobTarget {
+  kind: "blob";
+  sessionId: string;
+  blob: FileData;
+  line?: undefined;
+  end?: undefined;
+  gallery?: undefined;
+}
+
 export interface StreamTarget {
   kind: "stream";
   stream: VncRef;
@@ -34,7 +45,7 @@ export interface StreamTarget {
   gallery?: undefined;
 }
 
-export type ViewerTarget = FileTarget | StreamTarget;
+export type ViewerTarget = FileTarget | BlobTarget | StreamTarget;
 
 export interface FileViewer {
   /** The panel and its narrow-screen scrim, to mount inside the app root. */
@@ -50,7 +61,7 @@ interface Tab {
   key: string;
   target: ViewerTarget;
   button: HTMLButtonElement;
-  file?: api.ProjectFile;
+  file?: ViewerFile;
   error?: string;
   missing?: boolean;
   body?: HTMLElement;
@@ -69,11 +80,14 @@ const WIDTH_MIN = 340;
 
 const isMarkdown = (path: string): boolean => langFor(path)?.name === "Markdown";
 const isStream = (target: ViewerTarget): target is StreamTarget => target.kind === "stream";
-const keyOf = (t: ViewerTarget): string =>
-  isStream(t)
-    ? `${t.sessionId}\nstream:${vncKey(t.stream)}`
-    : `${t.sessionId}\n${t.gallery === undefined ? t.path : `gallery:${t.gallery.items.map((i) => i.blobId).join(",")}`}`;
-const targetName = (t: ViewerTarget): string => (isStream(t) ? vncLabel(t.stream) : baseName(t.path));
+const isBlob = (target: ViewerTarget): target is BlobTarget => target.kind === "blob";
+const targetPath = (t: ViewerTarget): string => (isBlob(t) ? t.blob.name : t.path);
+const keyOf = (t: ViewerTarget): string => {
+  if (isStream(t)) return `${t.sessionId}\nstream:${vncKey(t.stream)}`;
+  if (isBlob(t)) return `${t.sessionId}\nblob:${t.blob.blobId}`;
+  return `${t.sessionId}\n${t.gallery === undefined ? t.path : `gallery:${t.gallery.items.map((i) => i.blobId).join(",")}`}`;
+};
+const targetName = (t: ViewerTarget): string => (isStream(t) ? vncLabel(t.stream) : baseName(targetPath(t)));
 const imageAt = (g: Gallery): FileData => g.items[g.index] as FileData;
 const dirOf = (rel: string): string => rel.split("/").slice(0, -1).join("/");
 
@@ -93,7 +107,7 @@ function store(key: string, value: string): void {
 }
 
 /** The file as numbered, coloured lines. */
-function sourceView(file: api.ProjectFile): HTMLElement {
+function sourceView(file: ViewerFile): HTMLElement {
   const code = el("div", { class: "fv-code" });
   const lines = highlightLines(file.text ?? "", langFor(file.rel));
   lines.forEach((tokens, i) => {
@@ -124,6 +138,15 @@ function sizeLabel(bytes: number): string {
 
 /** "PNG", "MP4", ... from the file's extension. */
 const typeLabel = (rel: string): string => baseName(rel).split(".").pop()?.toUpperCase() ?? "";
+
+function binaryView(file: ViewerFile): HTMLElement {
+  const detail = [file.mime, file.size > 0 ? sizeLabel(file.size) : ""].filter(Boolean).join(" · ");
+  return el(
+    "div",
+    { class: "fv-empty" },
+    el("div", {}, el("b", { text: "No preview available" }), el("span", { text: detail })),
+  );
+}
 
 /** The file panel: tabs, a highlighted source view (or rendered markdown) with the referenced lines, and media. */
 export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => void): FileViewer {
@@ -219,7 +242,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     copyBtn.setAttribute("aria-label", "Copy path");
     const file = tab.file;
     const gallery = tab.target.gallery;
-    const rel = file?.rel ?? tab.target.path;
+    const rel = file?.rel ?? targetPath(tab.target);
     const dir =
       gallery !== undefined ? `${gallery.source}/` : rel.slice(0, rel.length - baseName(rel).length);
     path.replaceChildren(
@@ -229,15 +252,17 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
       }),
       el("b", { text: baseName(rel) }),
     );
-    path.title = file?.path ?? tab.target.path;
+    path.title = file?.path ?? targetPath(tab.target);
+    const size =
+      file !== undefined && gallery === undefined && (!isBlob(tab.target) || file.size > 0)
+        ? sizeLabel(file.size)
+        : "";
     meta.textContent =
       file === undefined
         ? ""
         : file.kind === "text"
           ? `${lineCount(file.text ?? "")} lines · ${langFor(file.rel)?.name ?? "Plain text"}`
-          : [tab.dims, typeLabel(file.rel), gallery === undefined ? sizeLabel(file.size) : ""]
-              .filter(Boolean)
-              .join(" · ");
+          : [tab.dims, typeLabel(file.rel), size].filter(Boolean).join(" · ");
     seg.hidden = file === undefined || file.kind !== "text" || !isMarkdown(file.rel);
     nav.hidden = gallery === undefined || gallery.items.length < 2;
     if (gallery !== undefined) {
@@ -259,8 +284,8 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     const kind = file?.kind;
     wrapBtn.hidden = kind !== undefined && kind !== "text";
     copyImgBtn.hidden = kind !== "image";
-    saveBtn.hidden = kind === undefined || kind === "text";
-    copyBtn.hidden = gallery !== undefined;
+    saveBtn.hidden = kind === undefined || (kind === "text" && !isBlob(tab.target));
+    copyBtn.hidden = gallery !== undefined || isBlob(tab.target);
     copyBtn.disabled = file === undefined;
     renderZoom(tab);
   }
@@ -281,16 +306,24 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     copy(): Promise<void>;
     save(): Promise<void>;
   } {
-    const g = tab.target.gallery;
-    if (g !== undefined) {
-      const it = imageAt(g);
+    const it = isBlob(tab.target) ? tab.target.blob : undefined;
+    if (it !== undefined) {
       return {
         src: api.blobUrl(it.blobId),
         copy: () => copyImage(it.blobId),
         save: () => saveBlob(it.blobId, it.name),
       };
     }
-    const file = tab.file as api.ProjectFile;
+    const g = tab.target.gallery;
+    if (g !== undefined) {
+      const item = imageAt(g);
+      return {
+        src: api.blobUrl(item.blobId),
+        copy: () => copyImage(item.blobId),
+        save: () => saveBlob(item.blobId, item.name),
+      };
+    }
+    const file = tab.file as ViewerFile;
     const url = api.fileUrl(tab.target.sessionId, file.rel);
     return { src: url, copy: () => copyImageUrl(url), save: async () => saveUrl(url, baseName(file.rel)) };
   }
@@ -342,6 +375,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
       );
     }
     tab.stage = undefined;
+    if (tab.file.kind === "binary") return binaryView(tab.file);
     if (tab.file.kind !== "text") return mediaView(tab);
     if (tab.mode === "preview") {
       const md = renderMarkdown(tab.file.text ?? "");
@@ -353,7 +387,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
 
   /** An image that zooms and pans, or a player for audio and video. */
   function mediaView(tab: Tab): HTMLElement {
-    const file = tab.file as api.ProjectFile;
+    const file = tab.file as ViewerFile;
     const failed = (): void => {
       tab.error = "The file couldn't be loaded";
       tab.file = undefined;
@@ -373,7 +407,9 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
       st.onError = failed;
       return st.node;
     }
-    const src = api.fileUrl(tab.target.sessionId, file.rel);
+    const src = isBlob(tab.target)
+      ? api.blobHref(tab.target.blob.blobId)
+      : api.fileUrl(tab.target.sessionId, file.rel);
     const kind = file.kind === "audio" ? "audio" : "video";
     const player = el(kind, { class: `fv-${kind}`, src, controls: "", preload: "metadata" });
     player.addEventListener("error", failed);
@@ -442,7 +478,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
         class: "fv-tab",
         type: "button",
         role: "tab",
-        title: isStream(target) ? vncUrl(target.stream) : target.path,
+        title: isStream(target) ? vncUrl(target.stream) : targetPath(target),
       },
       el("span", { class: "fv-tab-name", text: targetName(target) }),
       x,
@@ -451,7 +487,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
       key: keyOf(target),
       target,
       button,
-      mode: isMarkdown(target.path) && target.line === undefined ? "preview" : "source",
+      mode: isMarkdown(targetPath(target)) && target.line === undefined ? "preview" : "source",
     };
     button.addEventListener("click", (ev) => {
       if ((ev.target as Element).closest(".fv-tab-x") !== null) removeTab(tab);
@@ -502,8 +538,8 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
       return;
     }
     reveal();
-    // Chat images are object URLs, freed when their chat is left; rebuild so they are fetched again.
-    show(tab, tab.target.gallery !== undefined);
+    // Chat blobs are object URLs, freed when their chat is left; rebuild so they are fetched again.
+    show(tab, tab.target.gallery !== undefined || isBlob(tab.target));
   }
 
   async function open(target: ViewerTarget): Promise<boolean> {
@@ -539,15 +575,24 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     const tab = addTab(target);
     show(tab);
     try {
-      const file = await api.readFile(target.sessionId, target.path);
-      const same = tabs.find(
-        (t) => t !== tab && t.target.sessionId === target.sessionId && t.file?.path === file.path,
-      );
-      if (same !== undefined) {
-        removeTab(tab);
-        same.target = { ...target, path: same.target.path };
-        show(same);
-        return true;
+      const file = isBlob(target)
+        ? await readAttachment(target.blob)
+        : await api.readFile(target.sessionId, target.path);
+      if (!isBlob(target)) {
+        const same = tabs.find(
+          (t) =>
+            t !== tab &&
+            t.target.sessionId === target.sessionId &&
+            !isStream(t.target) &&
+            !isBlob(t.target) &&
+            t.file?.path === file.path,
+        );
+        if (same !== undefined) {
+          removeTab(tab);
+          same.target = { ...target, path: targetPath(same.target) };
+          show(same);
+          return true;
+        }
       }
       tab.file = file;
       tab.button.title = file.path;
@@ -582,6 +627,12 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
   });
   saveBtn.addEventListener("click", () => {
     if (active === null) return;
+    if (isBlob(active.target)) {
+      saveBlob(active.target.blob.blobId, active.target.blob.name).catch(() =>
+        flash(saveBtn, "import", false),
+      );
+      return;
+    }
     const file = active.file;
     if (file?.kind === "image")
       imageSource(active)

@@ -61,7 +61,7 @@ button {
 button:hover { background: var(--tint-strong); }
 button:active:not(:disabled) { transform: scale(.96); }
 /* Wide buttons press in less, so their edges don't swim. */
-:is(.auth button, .settings-tab, .settings-nav-row, .fb-dir, .fb-pick, .pp-btn, button.sub-row, button.part-file, .blk-button, .derive .chip):active:not(:disabled) { transform: scale(.985); }
+:is(.auth button, .settings-tab, .settings-nav-row, .fb-dir, .fb-pick, .pp-btn, button.sub-row, .file-open, .blk-button, .derive .chip):active:not(:disabled) { transform: scale(.985); }
 button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
 input[type=text], input[type=password] {
@@ -1026,17 +1026,32 @@ button.sub-row:hover .icon { color: var(--accent); transform: translateX(3px); }
 .part-file {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   max-width: 100%;
-  padding: 8px 12px;
+  padding: 2px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   font-size: 13px;
 }
-button.part-file { background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-button.part-file:hover { background: var(--tint); }
-.part-file .icon { width: 16px; height: 16px; flex: none; color: var(--muted); }
-.part-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px 6px 10px;
+  border: none;
+  border-radius: calc(var(--r-md) - 2px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.file-open:hover { background: var(--tint); }
+.file-open .icon { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.file-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-file .file-save { width: 28px; height: 28px; }
+.part-file .file-save .icon { width: 14px; height: 14px; }
 
 .modal-backdrop {
   position: fixed;

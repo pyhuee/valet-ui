@@ -16,6 +16,7 @@ import {
   saveRuntime,
   sourceOptions,
   moveSession,
+  readBlob,
   releaseBlobUrl,
   sendMessage,
   setSessionModel,
@@ -152,6 +153,15 @@ describe("attachments", () => {
     }) as unknown as typeof fetch;
     await uploadBlob(new File(["x"], "data.bin"));
     expect(JSON.parse(body).mime).toBe("application/octet-stream");
+  });
+
+  test("readBlob fetches a stored blob's bytes", async () => {
+    g.fetch = ((url: string) => {
+      expect(url).toBe("/api/core/blobs/blb_read");
+      return Promise.resolve(new Response(new Uint8Array([104, 105]), { status: 200 }));
+    }) as unknown as typeof fetch;
+    const blob = await readBlob("blb_read");
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([104, 105]);
   });
 
   test("blobUrl fetches a stored blob once and returns an object URL", async () => {

@@ -1177,6 +1177,11 @@ async function startApp(): Promise<void> {
       if (sessionId === undefined || item === undefined) return;
       void viewer?.open({ sessionId, path: item.name, gallery: { items, index, source } });
     },
+    onOpenAttachment: (file) => {
+      const sessionId = app.view?.session.id;
+      if (sessionId === undefined) return;
+      void viewer?.open({ kind: "blob", sessionId, blob: file });
+    },
   });
 
   const backdrop = el("div", { class: "nav-backdrop" });

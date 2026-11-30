@@ -306,6 +306,15 @@ class FakeEl {
     }
     return out;
   }
+  closest(sel: string): FakeEl | null {
+    const data = /^\[(data-[\w-]+)\]$/.exec(sel);
+    for (let node: FakeEl | null = this; node !== null; node = node.parent) {
+      if (sel.startsWith(".") && (node.attrs.get("class") ?? "").split(" ").includes(sel.slice(1)))
+        return node;
+      if (data !== null && node.attrs.has(data[1] as string)) return node;
+    }
+    return null;
+  }
   querySelectorAll(sel: string): FakeEl[] {
     const cls = sel.startsWith(".") ? sel.slice(1) : sel;
     const out: FakeEl[] = [];
@@ -392,6 +401,7 @@ describe("send error line", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const errNode = findByClass(root, "send-error") as FakeEl;
       const connNode = findByClass(root, "conn") as FakeEl;
@@ -497,6 +507,7 @@ describe("tool output rendering", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const part = toolPart({
         input: { command: "ls" },
@@ -538,6 +549,7 @@ describe("loading placeholder", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const loading = { ...viewWith([]), messages: [], loading: true };
       chat.update(loading, []);
@@ -580,6 +592,7 @@ describe("message entrance", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const note = (id: string, text: string): ChatMessage => ({
         message: { ...message, id },
@@ -645,6 +658,7 @@ describe("render cost", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       fn(chat, root, (ms) => {
         t += ms;
@@ -795,6 +809,7 @@ describe("load animation reach", () => {
       onLoadOlder() {},
       onOpenFile: async () => true,
       onOpenImages() {},
+      onOpenAttachment() {},
     });
     const note = (id: string): ChatMessage => ({
       message: { ...message, id },
@@ -907,6 +922,7 @@ describe("streaming updates", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const reasoning = (text: string): Part => ({
         id: "prt_r",
@@ -969,6 +985,7 @@ describe("composer attachments", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const textarea = findTag(root, "textarea") as FakeEl;
       const row = findByClass(root, "attach-row") as FakeEl;
@@ -1019,6 +1036,7 @@ describe("composer attachments", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const textarea = findTag(root, "textarea") as FakeEl;
       const file = new File(["x"], "x.bin");
@@ -1051,6 +1069,7 @@ describe("composer attachments", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const textarea = findTag(root, "textarea") as FakeEl;
       textarea.dispatch("paste", {
@@ -1087,6 +1106,7 @@ describe("composer attachments", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const big = { name: "big.bin", size: 21 * 1024 * 1024, type: "" } as unknown as File;
       (findTag(root, "textarea") as FakeEl).dispatch("paste", {
@@ -1118,6 +1138,7 @@ describe("composer attachments", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       let prevented = false;
       (findTag(root, "textarea") as FakeEl).dispatch("paste", {
@@ -1143,10 +1164,35 @@ describe("quietStatus", () => {
 });
 
 describe("file parts", () => {
-  test("a non-image file renders as a download button that saves the blob under its name", async () => {
+  const attachment = {
+    type: "file" as const,
+    blobId: "blb_dl",
+    name: "out/report.zip",
+    mime: "application/zip",
+  };
+
+  test("a non-image file renders separate preview and download controls", () => {
+    withFakeDom(() => {
+      const node = fileNode(attachment) as unknown as FakeEl;
+      expect(node.tag).toBe("div");
+      expect(node.attrs.get("class")).toBe("part-file");
+      const open = findByClass(node, "file-open") as FakeEl;
+      expect(open.tag).toBe("button");
+      expect(open.attrs.get("data-file-preview")).toBe("blb_dl");
+      expect(open.attrs.get("data-name")).toBe("out/report.zip");
+      expect(open.attrs.get("data-mime")).toBe("application/zip");
+      expect(open.children.map((c) => (c as FakeEl).textContent).includes("out/report.zip")).toBe(true);
+      const save = findByClass(node, "file-save") as FakeEl;
+      expect(save.attrs.get("data-save")).toBe("blb_dl");
+      expect(save.attrs.get("data-name")).toBe("out/report.zip");
+    });
+  });
+
+  test("clicking the file opens its preview; only the download control saves it", async () => {
     const g = globalThis as Record<string, unknown>;
     const saved = { document: g.document, fetch: g.fetch, URL: g.URL };
     const clicked: FakeEl[] = [];
+    const opened: unknown[] = [];
     g.document = {
       createElement: (tag: string) => {
         const node = new FakeEl(tag);
@@ -1157,22 +1203,39 @@ describe("file parts", () => {
     g.fetch = async () => new Response("zipbytes");
     g.URL = Object.assign(function URLStub() {}, { createObjectURL: () => "blob:test-url" });
     try {
-      const node = fileNode({
-        type: "file",
-        blobId: "blb_dl",
-        name: "out/report.zip",
-        mime: "application/zip",
+      const root = new FakeEl("div");
+      const chat = createChat(root as unknown as HTMLElement, {
+        onSend: () => Promise.resolve(true),
+        onUpload: () => Promise.resolve("blb_1"),
+        onStop() {},
+        onRespond: async () => true,
+        onModel() {},
+        onRename() {},
+        onDelete() {},
+        onFork() {},
+        onMove() {},
+        onCompact() {},
+        onToggleNav() {},
+        onOpenSession() {},
+        onLoadOlder() {},
+        onOpenFile: async () => true,
+        onOpenImages() {},
+        onOpenAttachment(file) {
+          opened.push(file);
+        },
       });
-      const button = node as unknown as FakeEl;
-      expect(button.tag).toBe("button");
-      expect(button.attrs.get("class")).toBe("part-file");
-      expect(findByClass(button, "icon")).toBeDefined();
-      expect(button.children.map((c) => (c as FakeEl).textContent).includes("out/report.zip")).toBe(true);
-      button.dispatch("click", {});
+      const part = toolPart({}, { id: "prt_file", type: "file", data: attachment as PartData });
+      chat.update(viewWith([part]), []);
+      (findByClass(root, "messages") as FakeEl).dispatch("click", { target: findByClass(root, "file-open") });
+      expect(opened).toEqual([attachment]);
+      expect(clicked).toHaveLength(0);
+
+      (findByClass(root, "messages") as FakeEl).dispatch("click", { target: findByClass(root, "file-save") });
       await new Promise((r) => setTimeout(r, 0));
       expect(clicked).toHaveLength(1);
       expect(clicked[0]?.attrs.get("download")).toBe("out/report.zip");
       expect(clicked[0]?.attrs.get("href")).toBe("blob:test-url");
+      expect(opened).toHaveLength(1);
     } finally {
       Object.assign(g, saved);
     }
@@ -1240,6 +1303,7 @@ describe("message images", () => {
       onLoadOlder() {},
       onOpenFile: async () => true,
       onOpenImages() {},
+      onOpenAttachment() {},
     });
     chat.update({ ...viewWith(parts), messages: [{ message: { ...message, role }, parts }] }, []);
     return findByClass(root, "messages") as FakeEl;
@@ -1319,6 +1383,7 @@ describe("subagent sessions", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       fn(root, chat, opened);
     } finally {
@@ -1458,6 +1523,7 @@ describe("session actions", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       fn(root, chat, forks);
     } finally {
@@ -1564,6 +1630,7 @@ describe("custom parts", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       fn(root, chat);
     } finally {
@@ -1716,6 +1783,7 @@ describe("model chip logos", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       const view = viewWith([]);
       chat.update({ ...view, session: { ...session, settings: { model: { provider, model } } } }, providers);
@@ -1810,6 +1878,7 @@ describe("composer drafts", () => {
       onLoadOlder() {},
       onOpenFile: async () => true,
       onOpenImages() {},
+      onOpenAttachment() {},
     });
     const textarea = findTag(root, "textarea") as FakeEl;
     const type = (text: string) => {
@@ -2001,6 +2070,7 @@ describe("interaction dock", () => {
         onLoadOlder() {},
         onOpenFile: async () => true,
         onOpenImages() {},
+        onOpenAttachment() {},
       });
       await fn(root, chat, calls);
     } finally {

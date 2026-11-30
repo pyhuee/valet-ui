@@ -83,6 +83,8 @@ export interface ChatCallbacks {
   onOpenStream?(ref: VncRef): void;
   /** An image was clicked: show it, with the rest of its message's images. */
   onOpenImages(items: FileData[], index: number, source: string): void;
+  /** A non-image attachment was clicked: show its preview. */
+  onOpenAttachment(file: FileData): void;
 }
 
 export interface ChatHandle {
@@ -501,19 +503,24 @@ function compactionLabel(d: Extract<PartData, { type: "compaction" }>): string {
 
 export function fileNode(d: FileData): HTMLElement {
   if (!d.mime.startsWith("image/")) {
-    const button = el(
+    const open = el(
       "button",
-      { class: "part-file", type: "button", title: `Download ${d.name}` },
+      {
+        class: "file-open",
+        type: "button",
+        title: `Preview ${d.name}`,
+        "aria-label": `Preview ${d.name}`,
+        "data-file-preview": d.blobId,
+        "data-name": d.name,
+        "data-mime": d.mime,
+      },
       icon("file"),
       el("span", { text: d.name }),
-      icon("import"),
     );
-    button.addEventListener("click", () => {
-      saveBlob(d.blobId, d.name).catch(() => {
-        button.title = "Download failed. Click to retry";
-      });
-    });
-    return button;
+    const save = iconButton("import", `Download ${d.name}`, "file-save");
+    save.setAttribute("data-save", d.blobId);
+    save.setAttribute("data-name", d.name);
+    return el("div", { class: "part-file" }, open, save);
   }
   return imageFigures([d]);
 }
@@ -1133,11 +1140,21 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
       () => flashCopy(btn, "close", "Copy failed"),
     );
   });
-  /** Image clicks: open in the viewer, download, or copy. True when handled. */
+  /** Attachment clicks: open in the viewer, download, or copy. True when handled. */
   function mediaClick(target: Element | null): boolean {
     const save = target?.closest<HTMLElement>("[data-save]");
     if (save) {
       saveBlob(save.dataset.save ?? "", save.dataset.name ?? "").catch(() => setSendError("Download failed"));
+      return true;
+    }
+    const attached = target?.closest<HTMLElement>("[data-file-preview]");
+    if (attached) {
+      cb.onOpenAttachment({
+        type: "file",
+        blobId: attached.dataset.filePreview ?? "",
+        name: attached.dataset.name ?? "",
+        mime: attached.dataset.mime ?? "application/octet-stream",
+      });
       return true;
     }
     const copy = target?.closest<HTMLButtonElement>("[data-copy-image]");
