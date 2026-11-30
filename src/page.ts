@@ -903,7 +903,7 @@ button.sub-row:hover .icon { color: var(--accent); transform: translateX(3px); }
 .dock-step { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dock-step .icon-btn { width: 26px; height: 26px; }
 .dock-step .icon-btn .icon { width: 14px; height: 14px; }
-.dock-sum { color: var(--muted); font-size: 13.5px; margin-top: -4px; overflow-wrap: anywhere; }
+.dock-sum { color: var(--muted); font-size: 13.5px; margin-top: -4px; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
 .dock-sum p { margin: 0 0 6px; }
 .dock-sum p:last-child { margin-bottom: 0; }
 .dock-cmd, .dock-detail pre { margin: 0; max-height: 200px; overflow-y: auto; padding: 10px 14px; background: var(--code); border: 1px solid var(--border); border-radius: 12px; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
