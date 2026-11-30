@@ -3,6 +3,8 @@ import { themeBootScript, themeCss } from "./app/themes";
 
 const CSS = `
 ${themeCss()}
+@property --sb-w { syntax: "<length>"; inherits: false; initial-value: 232px; }
+@property --fv-w { syntax: "<length>"; inherits: false; initial-value: 560px; }
 :root {
   --r-md: 14px;
   --r-lg: 20px;
@@ -433,6 +435,7 @@ button.chip:active:not(:disabled) { transform: none; }
 .app.collapsed .sidebar-resizer { display: none; }
 .app.resizing { user-select: none; }
 .app.resizing .sidebar { transition: none; }
+.app.resizing .main { will-change: transform; }
 .sidebar-head .actions { display: flex; align-items: center; }
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 12px var(--sb-pad-r) 2px calc(var(--sb-pad-l) + 10px); }
 .sidebar .brand { font-family: var(--font-head); font-weight: 650; font-size: 16px; letter-spacing: -0.02em; }

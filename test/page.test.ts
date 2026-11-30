@@ -66,6 +66,11 @@ describe("page css", () => {
     expect(mobile).toContain("grid-auto-flow: column;");
   });
 
+  test("resize width custom properties do not cascade through the whole chat", () => {
+    expect(html).toContain('@property --sb-w { syntax: "<length>"; inherits: false; initial-value: 232px; }');
+    expect(html).toContain('@property --fv-w { syntax: "<length>"; inherits: false; initial-value: 560px; }');
+  });
+
   test("the stored theme applies from the head before the app loads", () => {
     const head = html.slice(0, html.indexOf("</head>"));
     expect(head).toContain('localStorage.getItem("valet-ui.theme")');

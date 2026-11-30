@@ -715,17 +715,24 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     if (ev.key === "Enter" || ev.key === " ") openLink(ev);
   });
 
-  bindResize(resizer, app);
+  bindResize(resizer, panel, app);
   return { nodes: [scrim, panel], open, close, setSession };
 }
 
-/** `--fv-w` on the app root sizes the panel and the chat's right margin. */
-function bindResize(handle: HTMLElement, app: HTMLElement): void {
+/** The non-inherited `--fv-w` goes only on the panel and chat column; on the app
+ * root it would invalidate the style of the whole conversation on every drag frame. */
+function bindResize(handle: HTMLElement, panel: HTMLElement, app: HTMLElement): void {
   const max = (): number => Math.max(WIDTH_MIN, Math.min(1100, window.innerWidth - 520));
-  let width = WIDTH_DEFAULT;
+  let width = 0;
+  const widthTargets = [panel, app.querySelector<HTMLElement>(".main")].filter(
+    (n): n is HTMLElement => n !== null,
+  );
   const apply = (w: number): void => {
-    width = Math.round(Math.min(max(), Math.max(WIDTH_MIN, w)));
-    app.style.setProperty("--fv-w", `${width}px`);
+    const next = Math.round(Math.min(max(), Math.max(WIDTH_MIN, w)));
+    if (next === width) return;
+    width = next;
+    const px = `${width}px`;
+    for (const target of widthTargets) target.style.setProperty("--fv-w", px);
   };
   apply(Number(stored(WIDTH_KEY)) || WIDTH_DEFAULT);
   const save = (): void => store(WIDTH_KEY, String(width));

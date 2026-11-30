@@ -163,14 +163,38 @@ const savedSidebarWidth = (): number => {
     return SIDEBAR_W_DEFAULT;
   }
 };
-/** Drag the sidebar's right edge to resize it (desktop only). The width lives in
- * `--sb-w` on the app root, so the sidebar and the main pane follow together.
+/** Drag the sidebar's right edge to resize it (desktop only). The non-inherited
+ * width custom property goes only on the three nodes whose own geometry uses it:
+ * setting it on the app root invalidates the style of every message underneath it.
  * Arrow keys nudge it, double-click resets it. */
 function bindSidebarResize(handle: HTMLElement, app: HTMLElement): void {
-  let width = SIDEBAR_W_DEFAULT;
-  const apply = (w: number): void => {
-    width = clampSidebarWidth(w);
-    app.style.setProperty("--sb-w", `${width}px`);
+  let width = Number.NaN;
+  let committed = 0;
+  let transformDx = 0;
+  const sidebar = app.querySelector<HTMLElement>(".sidebar");
+  const main = app.querySelector<HTMLElement>(".main");
+  const liveTargets = [sidebar, handle].filter((n): n is HTMLElement => n !== null);
+  const apply = (w: number, deferMain = false): void => {
+    const next = clampSidebarWidth(w);
+    const changed = next !== width;
+    width = next;
+    const px = `${width}px`;
+    if (changed || !deferMain) for (const target of liveTargets) target.style.setProperty("--sb-w", px);
+    if (deferMain) {
+      if (main !== null && changed) {
+        const dx = (width - committed) / 2;
+        const visibleDx = app.classList.contains("fv-open") ? Math.min(0, dx) : dx;
+        if (visibleDx !== transformDx) {
+          transformDx = visibleDx;
+          main.style.transform = visibleDx === 0 ? "" : `translateX(${visibleDx}px)`;
+        }
+      }
+    } else if (main !== null) {
+      main.style.transform = "";
+      transformDx = 0;
+      main.style.setProperty("--sb-w", px);
+      committed = width;
+    }
     handle.setAttribute("aria-valuenow", String(width));
   };
   const save = (): void => {
@@ -187,12 +211,32 @@ function bindSidebarResize(handle: HTMLElement, app: HTMLElement): void {
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     app.classList.add("resizing");
-    const move = (ev: PointerEvent): void => apply(ev.clientX);
+    // While dragging, the conversation keeps its laid-out width and only slides
+    // with a transform; the width is committed once, on release. Raw pointermove
+    // events can arrive faster than frames, so only the latest one is painted.
+    let pendingX: number | null = null;
+    let frame = 0;
+    const flush = (): void => {
+      frame = 0;
+      if (pendingX === null) return;
+      const x = pendingX;
+      pendingX = null;
+      apply(x, true);
+    };
+    const move = (ev: PointerEvent): void => {
+      pendingX = ev.clientX;
+      if (frame === 0) frame = requestAnimationFrame(flush);
+    };
     const up = (): void => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
+      if (frame !== 0) cancelAnimationFrame(frame);
+      frame = 0;
+      if (pendingX !== null) apply(pendingX, true);
+      pendingX = null;
       app.classList.remove("resizing");
+      apply(width);
       save();
     };
     handle.addEventListener("pointermove", move);
