@@ -15,6 +15,7 @@ import {
   type InteractionOutcome,
   interactionOutcomes,
 } from "../interactions";
+import { morphButtons } from "../button-morph";
 import { enter, focusDuration, glide, reshape, streamIn } from "../motion";
 import { groupModels, type ModelFamily, pickEffort } from "../models";
 import type { SessionView } from "../state";
@@ -1243,9 +1244,17 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   function syncDock(): void {
     const list = current?.interactions ?? [];
     const next = dock.peek(list);
+    // Only a docked request swaps the bar's buttons, so only then are they measured and morphed.
+    const fit =
+      next !== null || asking !== null
+        ? () => morphButtons(composer, barButtons, () => fitDock(list))
+        : () => fitDock(list);
     // A request arriving, leaving or being swapped for another resizes the composer: it eases to its new height.
-    if (next?.id !== asking?.id) reshape(composer, () => fitDock(list));
-    else fitDock(list);
+    if (next?.id !== asking?.id) reshape(composer, fit);
+    else fit();
+  }
+  function barButtons(): HTMLElement[] {
+    return [stop, send, ...Array.from(dock.buttons.children, (b) => b as HTMLElement)];
   }
   function fitDock(list: Interaction[]): void {
     const typed = textarea.value.trim() !== "";

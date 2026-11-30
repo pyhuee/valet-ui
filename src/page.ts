@@ -892,6 +892,8 @@ button.sub-row:hover .icon { color: var(--accent); transform: translateX(3px); }
 /* While reshape() (motion.ts) eases the composer between sizes, its content stays pinned to the bottom edge and the top is revealed or rolled away. */
 .composer.reshaping { overflow: hidden; justify-content: flex-end; }
 .composer.reshaping > * { flex-shrink: 0; }
+/* A bar button turning into the one that takes its place (morphButtons() in button-morph.ts). */
+.btn-morph { position: absolute; z-index: 1; pointer-events: none; overflow: hidden; border: 1px solid transparent; }
 .dock-head { display: flex; align-items: center; gap: 9px; min-height: 26px; }
 .dock-head > .icon { width: 16px; height: 16px; color: var(--muted); }
 .dock-title { font-weight: 600; font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }

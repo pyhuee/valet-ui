@@ -131,18 +131,19 @@ export function createDock(opts: {
       }
       step.style.display = next.length > 1 ? "" : "none";
       stepText.textContent = `${next.indexOf(ask) + 1} of ${next.length}`;
-      const key = `${ask.id}|${typed}|${busy}`;
+      const key = `${ask.id}|${typed}`;
       if (key !== buttonsKey) {
         buttonsKey = key;
         buttons.replaceChildren(
           ...dockActions(ask, typed).map((action) => {
             const b = el("button", { type: "button", class: `dock-btn ${action.style}`, text: action.label });
-            b.disabled = busy;
             b.addEventListener("click", () => opts.onAction(ask, action));
             return b;
           }),
         );
       }
+      // Kept across a busy spell, so they dim in place instead of being rebuilt.
+      for (const b of Array.from(buttons.children)) (b as HTMLButtonElement).disabled = busy;
       return ask;
     },
     peek,
