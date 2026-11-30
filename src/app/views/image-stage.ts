@@ -54,9 +54,14 @@ export function imageStage(src: string | Promise<string>, alt: string): ImageSta
     z.y = Math.max(-my, Math.min(my, z.y));
   }
 
+  let drawnTransform: string | undefined;
   function apply(animate: boolean): void {
     img.classList.toggle("instant", !animate);
-    img.style.transform = z.s === 1 ? "" : `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+    const transform = z.s === 1 ? "" : `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+    if (transform !== drawnTransform) {
+      drawnTransform = transform;
+      img.style.transform = transform;
+    }
     node.classList.toggle("zoomed", stage.zoomed());
     stage.onChange();
   }
