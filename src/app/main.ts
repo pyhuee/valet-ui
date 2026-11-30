@@ -303,7 +303,7 @@ function unreadSessions(): Set<string> {
 
 // Sessions with a pending structured question, input request, or permission approval.
 const attention = new Set<string>();
-const pendingInteractions = new Map<string, Set<string>>();
+const pendingInteractions = new Map<string, Map<string, boolean>>();
 
 function syncAttention(id: string): void {
   const pending = pendingInteractions.get(id);
@@ -316,10 +316,10 @@ function noteInteraction(id: string, part: Part): void {
   if (data.type !== "interaction-request" && data.type !== "interaction-response") return;
   let pending = pendingInteractions.get(id);
   if (pending === undefined) {
-    pending = new Set<string>();
+    pending = new Map<string, boolean>();
     pendingInteractions.set(id, pending);
   }
-  if (data.type === "interaction-request") pending.add(data.interactionId);
+  if (data.type === "interaction-request") pending.set(data.interactionId, data.request.delivery === "async");
   else pending.delete(data.interactionId);
   syncAttention(id);
 }
@@ -332,13 +332,16 @@ function noteAnswer(view: SessionView, part: Part): void {
   if (part.data.type === "interaction-response") dropInteraction(view, part.data.interactionId);
 }
 
-function setPendingInteractions(id: string, interactions: { id: string; status: string }[]): void {
+function setPendingInteractions(
+  id: string,
+  interactions: { id: string; status: string; delivery?: "async" }[],
+): void {
   pendingInteractions.set(
     id,
-    new Set(
+    new Map(
       interactions
         .filter((interaction) => interaction.status === "pending")
-        .map((interaction) => interaction.id),
+        .map((interaction) => [interaction.id, interaction.delivery === "async"]),
     ),
   );
   syncAttention(id);
@@ -994,7 +997,10 @@ function onEvent(topic: string, name: string, data: unknown): void {
   } else if (name === "part.update") {
     noteInteraction(id, (data as { part: Part }).part);
   } else if (name === "run.end") {
-    pendingInteractions.set(id, new Set());
+    const pending = pendingInteractions.get(id);
+    for (const [interactionId, survives] of pending ?? []) {
+      if (!survives) pending?.delete(interactionId);
+    }
     syncAttention(id);
   }
   if (name === "run.start") {

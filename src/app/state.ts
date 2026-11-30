@@ -298,7 +298,7 @@ export function applyRunEnd(view: SessionView, run: Run): void {
     view.activeRunId = null;
     view.runStatus = null;
   }
-  view.interactions = view.interactions.filter((i) => i.runId !== run.id);
+  view.interactions = view.interactions.filter((i) => i.runId !== run.id || i.delivery === "async");
   applyUsage(view, run);
 }
 

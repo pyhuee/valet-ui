@@ -24,7 +24,16 @@ import {
   titleSuffixes,
   upsertSession,
 } from "../src/app/state";
-import type { ChatMessage, Message, MessageDelta, Part, PartData, Run, Session } from "../src/app/types";
+import type {
+  ChatMessage,
+  Interaction,
+  Message,
+  MessageDelta,
+  Part,
+  PartData,
+  Run,
+  Session,
+} from "../src/app/types";
 
 const session = (over: Partial<Session> = {}): Session => ({
   id: "ses_1",
@@ -675,7 +684,7 @@ describe("waiting interactions", () => {
     title: "Run bun test",
     createdAt: 1,
   });
-  const state = (pendingInteractions: ReturnType<typeof interaction>[]) => ({
+  const state = (pendingInteractions: Interaction[]) => ({
     compacting: false,
     pendingInputs: [],
     pendingInteractions,
@@ -698,5 +707,17 @@ describe("waiting interactions", () => {
     expect(view.interactions.map((i) => i.id)).toEqual(["ix_2", "ix_3"]);
     applyRunEnd(view, run("run_1", { status: "cancelled" }));
     expect(view.interactions.map((i) => i.id)).toEqual(["ix_3"]);
+  });
+
+  test("an async question stays in the composer after its run completes", () => {
+    const view = newSessionView(session(), []);
+    const question = {
+      ...interaction("ix_async", "run_1"),
+      kind: "question" as const,
+      delivery: "async" as const,
+    };
+    applySessionState(view, state([interaction("ix_blocking", "run_1"), question]));
+    applyRunEnd(view, run("run_1", { status: "complete" }));
+    expect(view.interactions).toEqual([question]);
   });
 });

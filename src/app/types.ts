@@ -45,6 +45,7 @@ export interface InteractionOption {
 
 export interface InteractionRequest {
   kind: "permission" | "question" | "input";
+  delivery?: "async";
   title: string;
   summary?: string;
   callId?: string;
