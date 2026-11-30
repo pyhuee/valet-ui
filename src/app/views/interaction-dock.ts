@@ -2,7 +2,6 @@ import { el } from "../dom";
 import { icon, iconButton, type IconName } from "../icons";
 import { commandOf, type DockAction, dockActions, extraSummary } from "../interactions";
 import { renderMarkdown } from "../markdown";
-import { enter, focusDuration, reducedMotion, type Way } from "../motion";
 import type { Interaction } from "../types";
 import { type FormField, type FormRaw, formFields, formValues, renderForm } from "./interaction-form";
 
@@ -17,8 +16,6 @@ export interface Dock {
   update(list: Interaction[], typed: boolean, busy: boolean): Interaction | null;
   /** The request `update` would show for `list`, without showing it. */
   peek(list: Interaction[]): Interaction | null;
-  /** After `update` in a box that is easing to its new size: fades the request it replaced out of the slot it held. */
-  settle(box: HTMLElement): void;
   /** The form's values, or the first problem with them. */
   values(): { values: Record<string, unknown> } | { error: string };
 }
@@ -66,9 +63,6 @@ export function createDock(opts: {
   let list: Interaction[] = [];
   let shown: Interaction | null = null;
   let want: string | null = null;
-  let way: Way = "rise";
-  let ghost: HTMLElement | null = null;
-  let gone: Way = "rise";
   let buttonsKey = "";
   let fields: FormField[] = [];
   let read: (() => FormRaw) | null = null;
@@ -78,7 +72,6 @@ export function createDock(opts: {
     const target = list[(at + delta + list.length) % list.length];
     if (target === undefined || target.id === shown?.id) return;
     want = target.id;
-    way = delta > 0 ? "fwd" : "back";
     opts.onStep();
   };
   prev.addEventListener("click", () => go(-1));
@@ -86,19 +79,6 @@ export function createDock(opts: {
 
   const peek = (next: Interaction[]): Interaction | null =>
     next.find((x) => x.id === want) ?? next.find((x) => x.id === shown?.id) ?? next[0] ?? null;
-
-  /** Keeps a copy of the request on screen so it can fade out after its slot changes. */
-  function keepGhost(): void {
-    ghost?.remove();
-    ghost = null;
-    if (reducedMotion() || typeof head.animate !== "function" || typeof head.cloneNode !== "function") return;
-    if (head.offsetParent === null) return;
-    const g = head.cloneNode(true) as HTMLElement;
-    g.classList.add("dock-ghost");
-    g.setAttribute("aria-hidden", "true");
-    g.inert = true;
-    ghost = g;
-  }
 
   function draw(ask: Interaction): void {
     const summary = extraSummary(ask);
@@ -134,14 +114,9 @@ export function createDock(opts: {
     update(next, typed, busy) {
       list = next;
       const ask = peek(next);
-      if (ask?.id !== shown?.id && shown !== null) {
-        keepGhost();
-        gone = ask === null ? "rise" : way;
-      }
       if (ask === null) {
         shown = null;
         want = null;
-        way = "rise";
         read = null;
         buttonsKey = "";
         head.replaceChildren();
@@ -150,13 +125,9 @@ export function createDock(opts: {
         return null;
       }
       if (ask.id !== shown?.id) {
-        const swap = shown !== null;
         shown = ask;
         want = ask.id;
         draw(ask);
-        if (swap) enter(head, way);
-        enter(buttons, swap ? way : "rise");
-        way = "rise";
       }
       step.style.display = next.length > 1 ? "" : "none";
       stepText.textContent = `${next.indexOf(ask) + 1} of ${next.length}`;
@@ -175,42 +146,6 @@ export function createDock(opts: {
       return ask;
     },
     peek,
-    settle(box) {
-      const g = ghost;
-      ghost = null;
-      if (g === null) return;
-      // Bottom-align it with the slot as it is now: the request that replaced it, else the top of what is left.
-      const rect = box.getBoundingClientRect();
-      const edge = rect.bottom - (Number.parseFloat(getComputedStyle(box).borderBottomWidth) || 0);
-      let slot = edge;
-      if (head.offsetParent !== null) slot = head.getBoundingClientRect().bottom;
-      else
-        for (const c of box.children)
-          if (
-            c instanceof HTMLElement &&
-            c.offsetParent !== null &&
-            getComputedStyle(c).position !== "absolute"
-          )
-            slot = Math.min(slot, c.getBoundingClientRect().top);
-      g.style.bottom = `${edge - slot}px`;
-      box.append(g);
-      // Stepping: the old request leaves toward the side the new one came from the other way. Answered: it lifts away.
-      const out =
-        gone === "fwd"
-          ? "translateX(-24px)"
-          : gone === "back"
-            ? "translateX(24px)"
-            : "translateY(-6px) scale(.98)";
-      const a = g.animate(
-        [
-          { opacity: 1, filter: "blur(0)", transform: "none" },
-          { opacity: 0, filter: "blur(4px)", transform: out },
-        ],
-        { duration: focusDuration() * 0.6, easing: "cubic-bezier(.64, 0, .78, 0)", fill: "forwards" },
-      );
-      a.onfinish = () => g.remove();
-      a.oncancel = () => g.remove();
-    },
     values: () => (read === null ? { values: {} } : formValues(fields, read())),
   };
 }

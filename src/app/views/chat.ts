@@ -1226,11 +1226,9 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   function syncDock(): void {
     const list = current?.interactions ?? [];
     const next = dock.peek(list);
-    // A request arriving, leaving or being swapped for another resizes the composer: it morphs between the two shapes.
-    if (next?.id !== asking?.id) {
-      reshape(composer, () => fitDock(list));
-      dock.settle(composer);
-    } else fitDock(list);
+    // A request arriving, leaving or being swapped for another resizes the composer: it eases to its new height.
+    if (next?.id !== asking?.id) reshape(composer, () => fitDock(list));
+    else fitDock(list);
   }
   function fitDock(list: Interaction[]): void {
     const typed = textarea.value.trim() !== "";

@@ -892,8 +892,6 @@ button.sub-row:hover .icon { color: var(--accent); transform: translateX(3px); }
 /* While reshape() (motion.ts) eases the composer between sizes, its content stays pinned to the bottom edge and the top is revealed or rolled away. */
 .composer.reshaping { overflow: hidden; justify-content: flex-end; }
 .composer.reshaping > * { flex-shrink: 0; }
-/* The request just replaced or answered, fading out of the slot it held (settle() in interaction-dock.ts). */
-.composer .dock-req.dock-ghost { display: flex; position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; animation: none; background: var(--surface); border-radius: var(--r-xl) var(--r-xl) 0 0; }
 .dock-head { display: flex; align-items: center; gap: 9px; min-height: 26px; }
 .dock-head > .icon { width: 16px; height: 16px; color: var(--muted); }
 .dock-title { font-weight: 600; font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }
