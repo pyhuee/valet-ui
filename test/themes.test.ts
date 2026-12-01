@@ -103,13 +103,14 @@ describe("brand presets", () => {
     expect(t?.colors.bg).toBe("#1a1b26");
   });
 
-  test("Absolutely! uses the brand colours and a heading font", () => {
+  test("Absolutely! uses the brand colours and falls back to bundled fonts", () => {
     const t = THEMES.find((x) => x.id === "absolutely");
     expect(t?.name).toBe("Absolutely!");
     expect([t?.colors.bg, t?.colors.text, t?.colors.accent]).toEqual(["#faf9f5", "#181818", "#d97757"]);
-    expect(t?.fonts?.heading).toStartWith("Newsreader");
-    expect(t?.fonts?.sans).toStartWith('"Public Sans"');
-    expect(themeCss()).toMatch(/html\[data-theme="absolutely"\][^}]*--font-head: Newsreader/);
+    expect(t?.fonts?.heading).toStartWith('"Anthropic Serif", Newsreader');
+    expect(t?.fonts?.sans).toStartWith('"Anthropic Sans", "Public Sans"');
+    expect(t?.fonts?.mono).toStartWith('"Anthropic Mono", ui-monospace');
+    expect(themeCss()).toMatch(/html\[data-theme="absolutely"\][^}]*--font-head: "Anthropic Serif"/);
   });
 });
 

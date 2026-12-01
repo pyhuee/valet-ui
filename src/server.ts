@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { BUNDLED_FONTS } from "./app/bundled-fonts";
+import { ANTHROPIC_FONT_SOURCE } from "./app/theme-css/absolutely";
 import { asset, serveAsset } from "./compress";
 import { type ChunkConfig, chunkConfig } from "./paging";
 import { indexHtml, bootScript } from "./page";
@@ -62,7 +63,7 @@ function csp(): string {
     "default-src 'none'",
     `script-src 'self' 'sha256-${scriptHash}'`,
     "style-src 'unsafe-inline'",
-    "font-src 'self'",
+    `font-src 'self' ${ANTHROPIC_FONT_SOURCE}`,
     "connect-src 'self'",
     "img-src 'self' blob: data:",
     "media-src 'self'",

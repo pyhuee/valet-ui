@@ -580,7 +580,11 @@ export const THEMES: Theme[] = [
       ok: "#667a4a",
       shadow: "rgba(20, 20, 19, 0.08)",
     },
-    { sans: SANS, mono: MONO, heading: stackOf("Newsreader") },
+    {
+      sans: `"Anthropic Sans", ${SANS}`,
+      mono: `"Anthropic Mono", ${MONO}`,
+      heading: `"Anthropic Serif", ${stackOf("Newsreader")}`,
+    },
     absolutely,
   ),
   derived(

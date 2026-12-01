@@ -45,11 +45,14 @@ describe("ui server", () => {
     expect((await fetch(`${base}/fonts/nope.woff2`)).status).toBe(404);
   });
 
-  test("strict CSP only lets the page talk to its own origin", async () => {
+  test("CSP permits cross-origin fonts from the pinned Anthropic font directory", async () => {
     const res = await fetch(`${base}/`);
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("connect-src 'self';");
+    expect(csp).toMatch(
+      /font-src 'self' https:\/\/raw\.githubusercontent\.com\/matthieuhuguet\/anthropic-fonts\/[a-f0-9]{40}\/woff2-original\/;/,
+    );
     expect(csp).toMatch(/script-src 'self' 'sha256-[^']+'/);
   });
 

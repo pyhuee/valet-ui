@@ -2,7 +2,29 @@ import { logoUrl } from "../logos";
 
 const spark = logoUrl("claude");
 
+export const ANTHROPIC_FONT_SOURCE =
+  "https://raw.githubusercontent.com/matthieuhuguet/anthropic-fonts/4fdbcccccc3643e79ed16a54c4a25a8ef2d3db50/woff2-original/";
+
+const fontFaces = [
+  ["Anthropic Sans", "AnthropicSans-Romans", "normal"],
+  ["Anthropic Sans", "AnthropicSans-Italics", "italic"],
+  ["Anthropic Serif", "AnthropicSerif-Romans", "normal"],
+  ["Anthropic Serif", "AnthropicSerif-Italics", "italic"],
+  ["Anthropic Mono", "AnthropicMono", "normal"],
+]
+  .map(
+    ([family, file, style]) => `@font-face {
+  font-family: "${family}";
+  src: url("${ANTHROPIC_FONT_SOURCE}${file}.woff2") format("woff2");
+  font-style: ${style};
+  font-weight: 300 800;
+  font-display: swap;
+}`,
+  )
+  .join("\n");
+
 export const absolutely = `
+${fontFaces}
 .landing {
   flex-direction: column;
   gap: 12px;
