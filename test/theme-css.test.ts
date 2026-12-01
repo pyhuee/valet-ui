@@ -75,6 +75,7 @@ describe("theme css", () => {
       "absolutely",
       "aurora",
       "glasshouse",
+      "frutiger-aero",
       "synthwave",
       "phosphor",
       "letterpress",

@@ -114,6 +114,19 @@ describe("brand presets", () => {
   });
 });
 
+describe("frutiger aero", () => {
+  test("is a glossy light preset with a sky scene and glass panels", () => {
+    const t = THEMES.find((x) => x.id === "frutiger-aero");
+    expect(t?.name).toBe("Frutiger Aero");
+    expect(t?.scheme).toBe("light");
+    expect(t?.colors.accent).toBe("#009fe3");
+    expect(t?.fonts?.sans).toContain("Frutiger");
+    expect(t?.css).toContain("data:image/svg+xml");
+    expect(t?.css).toContain("backdrop-filter");
+    expect(t?.css).toContain("aero-bubbles");
+  });
+});
+
 describe("pitch black", () => {
   test("the base surfaces are pure black", () => {
     const c = THEMES.find((x) => x.id === "pitch-black")?.colors;

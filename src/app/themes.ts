@@ -10,6 +10,7 @@ import { blueprint } from "./theme-css/blueprint";
 import { contrast } from "./theme-css/contrast";
 import { corkboard } from "./theme-css/corkboard";
 import { fluid } from "./theme-css/fluid";
+import { frutigerAero } from "./theme-css/frutiger-aero";
 import { glasshouse } from "./theme-css/glasshouse";
 import { goldenHour } from "./theme-css/golden-hour";
 import { inspectElement } from "./theme-css/inspect-element";
@@ -620,6 +621,33 @@ export const THEMES: Theme[] = [
     { muted: "#59557a", faint: "#8f8aae" },
     undefined,
     glasshouse,
+  ),
+  derived(
+    "frutiger-aero",
+    "Frutiger Aero",
+    "light",
+    { bg: "#79c9ef", text: "#10334f", accent: "#009fe3" },
+    {
+      panel: "#d7f2fa",
+      surface: "#f4fdff",
+      raised: "#c4ebf5",
+      border: "#a8d8e7",
+      strong: "#6eb8d2",
+      muted: "#3f7390",
+      faint: "#6fa4bb",
+      user: "#a8ecfb",
+      code: "#d9f2f7",
+      danger: "#d63f57",
+      warn: "#d97706",
+      ok: "#129e5a",
+      shadow: "rgba(0, 92, 140, 0.32)",
+    },
+    {
+      sans: 'Frutiger, Segoe UI, Calibri, Candara, "Trebuchet MS"',
+      mono: MONO,
+      heading: "Frutiger, Segoe UI, Calibri, Candara",
+    },
+    frutigerAero,
   ),
   derived(
     "synthwave",
