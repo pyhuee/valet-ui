@@ -11,7 +11,7 @@ import {
   THEMES,
   themeBootScript,
 } from "../src/app/themes";
-import { EFFECTS } from "../src/app/theme-effects";
+import { EFFECTS, pulseThemeEffect } from "../src/app/theme-effects";
 
 const colors = (THEMES[0] as (typeof THEMES)[number]).colors;
 const good = { id: "my-css", name: "Styled", scheme: "dark", colors, css: ".sidebar { opacity: .9; }" };
@@ -151,7 +151,10 @@ describe("theme effects", () => {
     label: "Test",
     start: () => {
       log.push("start");
-      return () => log.push("stop");
+      return {
+        stop: () => log.push("stop"),
+        pulse: () => log.push("pulse"),
+      };
     },
   };
   const styled = { ...good, id: "my-fx", effect: "test" };
@@ -181,8 +184,10 @@ describe("theme effects", () => {
     applyTheme("my-fx");
     applyTheme("my-fx");
     expect(log).toEqual(["start"]);
+    pulseThemeEffect();
     applyTheme("mono");
-    expect(log).toEqual(["start", "stop"]);
+    pulseThemeEffect();
+    expect(log).toEqual(["start", "pulse", "stop"]);
   });
 
   test("safe mode and reduced motion run no effect", () => {
@@ -193,6 +198,7 @@ describe("theme effects", () => {
       fakePage(search, {}, reduced);
       saveCustom([cleanTheme(styled) as (typeof THEMES)[number]]);
       applyTheme("my-fx");
+      pulseThemeEffect();
       applyTheme("mono");
     }
     expect(log).toEqual([]);

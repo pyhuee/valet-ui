@@ -107,7 +107,7 @@ describe("applyDelta", () => {
     const view = viewWith([
       { message: message("msg_1", 1), parts: [part("prt_1", "msg_1", 0, { type: "text", text: "he" })] },
     ]);
-    expect(applyDelta(view, delta({ delta: "llo" }))).toBe(false);
+    expect(applyDelta(view, delta({ delta: "llo" })).refetch).toBe(false);
     const p = view.messages[0]?.parts[0];
     expect(p?.data).toEqual({ type: "text", text: "hello" });
   });
@@ -128,14 +128,16 @@ describe("applyDelta", () => {
         ],
       },
     ]);
-    expect(applyDelta(view, delta({ kind: "tool-output", delta: "b" }))).toBe(false);
+    expect(applyDelta(view, delta({ kind: "tool-output", delta: "b" })).refetch).toBe(false);
     const p = view.messages[0]?.parts[0];
     expect(p?.data.type === "tool-call" && p.data.output).toBe("ab");
   });
 
   test("creates a stub part for an unknown partId and reports it", () => {
     const view = viewWith([{ message: message("msg_1", 1), parts: [] }]);
-    expect(applyDelta(view, delta({ partId: "prt_9", kind: "reasoning", delta: "think" }))).toBe(true);
+    expect(applyDelta(view, delta({ partId: "prt_9", kind: "reasoning", delta: "think" })).refetch).toBe(
+      true,
+    );
     const p = view.messages[0]?.parts[0];
     expect(p?.id).toBe("prt_9");
     expect(p?.data).toEqual({ type: "reasoning", text: "think" });
@@ -144,14 +146,14 @@ describe("applyDelta", () => {
 
   test("reports an unknown message", () => {
     const view = viewWith([]);
-    expect(applyDelta(view, delta({ messageId: "msg_x" }))).toBe(true);
+    expect(applyDelta(view, delta({ messageId: "msg_x" })).refetch).toBe(true);
   });
 
   test("offset equal to the local length appends", () => {
     const view = viewWith([
       { message: message("msg_1", 1), parts: [part("prt_1", "msg_1", 0, { type: "text", text: "abc" })] },
     ]);
-    expect(applyDelta(view, delta({ delta: "def", offset: 3 }))).toBe(false);
+    expect(applyDelta(view, delta({ delta: "def", offset: 3 })).refetch).toBe(false);
     expect(view.messages[0]?.parts[0]?.data).toEqual({ type: "text", text: "abcdef" });
   });
 
@@ -162,26 +164,35 @@ describe("applyDelta", () => {
         parts: [part("prt_1", "msg_1", 0, { type: "text", text: "abcdef" })],
       },
     ]);
-    expect(applyDelta(view, delta({ delta: "cdefg", offset: 2 }))).toBe(false);
+    expect(applyDelta(view, delta({ delta: "cdefg", offset: 2 })).refetch).toBe(false);
     expect(view.messages[0]?.parts[0]?.data).toEqual({ type: "text", text: "abcdefg" });
   });
 
   test("a fully-overlapping delta applies nothing", () => {
     const view = viewWith([
       {
-        message: message("msg_1", 1),
+        message: message("msg_1", 1, { runId: "run_1" }),
         parts: [part("prt_1", "msg_1", 0, { type: "text", text: "abcdef" })],
       },
     ]);
-    expect(applyDelta(view, delta({ delta: "cdef", offset: 2 }))).toBe(false);
+    expect(applyDelta(view, delta({ delta: "cdef", offset: 2 }))).toEqual({
+      refetch: false,
+      appendedRunId: null,
+    });
     expect(view.messages[0]?.parts[0]?.data).toEqual({ type: "text", text: "abcdef" });
   });
 
   test("offset ahead of the local length is a gap and refetches", () => {
     const view = viewWith([
-      { message: message("msg_1", 1), parts: [part("prt_1", "msg_1", 0, { type: "text", text: "ab" })] },
+      {
+        message: message("msg_1", 1, { runId: "run_1" }),
+        parts: [part("prt_1", "msg_1", 0, { type: "text", text: "ab" })],
+      },
     ]);
-    expect(applyDelta(view, delta({ delta: "f", offset: 5 }))).toBe(true);
+    expect(applyDelta(view, delta({ delta: "f", offset: 5 }))).toEqual({
+      refetch: true,
+      appendedRunId: null,
+    });
     expect(view.messages[0]?.parts[0]?.data).toEqual({ type: "text", text: "ab" });
   });
 
@@ -201,22 +212,25 @@ describe("applyDelta", () => {
         ],
       },
     ]);
-    expect(applyDelta(view, delta({ kind: "tool-output", delta: "utput", offset: 1 }))).toBe(false);
+    expect(applyDelta(view, delta({ kind: "tool-output", delta: "utput", offset: 1 })).refetch).toBe(false);
     const p = view.messages[0]?.parts[0];
     expect(p?.data.type === "tool-call" && p.data.output).toBe("output");
   });
 
   test("a first delta with offset > 0 is a gap but keeps the stub", () => {
     const view = viewWith([{ message: message("msg_1", 1), parts: [] }]);
-    expect(applyDelta(view, delta({ partId: "prt_9", delta: "x", offset: 4 }))).toBe(true);
+    expect(applyDelta(view, delta({ partId: "prt_9", delta: "x", offset: 4 })).refetch).toBe(true);
     const p = view.messages[0]?.parts[0];
     expect(p?.id).toBe("prt_9");
     expect(p?.data).toEqual({ type: "text", text: "" });
   });
 
   test("a first delta with offset 0 fills the stub", () => {
-    const view = viewWith([{ message: message("msg_1", 1), parts: [] }]);
-    expect(applyDelta(view, delta({ partId: "prt_9", delta: "hi", offset: 0 }))).toBe(true);
+    const view = viewWith([{ message: message("msg_1", 1, { runId: "run_1" }), parts: [] }]);
+    expect(applyDelta(view, delta({ partId: "prt_9", delta: "hi", offset: 0 }))).toEqual({
+      refetch: true,
+      appendedRunId: "run_1",
+    });
     expect(view.messages[0]?.parts[0]?.data).toEqual({ type: "text", text: "hi" });
   });
 });

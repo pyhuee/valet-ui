@@ -177,11 +177,13 @@ function keepFuller(snap: Part, local: Part): void {
   if (local.partial === undefined) delete snap.partial;
 }
 
-/** Returns true when the delta had a gap or referenced something unknown
- * (caller refetches). */
-export function applyDelta(view: SessionView, d: MessageDelta): boolean {
+/** A gap or unknown part needs a refetch, even when its first delta could be applied. */
+export function applyDelta(
+  view: SessionView,
+  d: MessageDelta,
+): { refetch: boolean; appendedRunId: string | null } {
   const cm = findMessage(view, d.messageId);
-  if (!cm) return true;
+  if (!cm) return { refetch: true, appendedRunId: null };
   let part = cm.parts.find((p) => p.id === d.partId);
   let unknown = false;
   if (!part) {
@@ -201,16 +203,18 @@ export function applyDelta(view: SessionView, d: MessageDelta): boolean {
   if (d.offset !== undefined) {
     // offset is the server-side length before this delta: ahead of `cur` is a
     // gap (refetch; keep any stub), behind it is overlap already applied.
-    if (d.offset > cur) return true;
+    if (d.offset > cur) return { refetch: true, appendedRunId: null };
     delta = delta.slice(cur - d.offset);
-    if (delta === "") return unknown;
   }
+  if (delta === "") return { refetch: unknown, appendedRunId: null };
   if (part.data.type === "text" || part.data.type === "reasoning") {
     part.data = { ...part.data, text: part.data.text + delta };
   } else if (part.data.type === "tool-call") {
     part.data = { ...part.data, output: (part.data.output ?? "") + delta };
+  } else {
+    return { refetch: unknown, appendedRunId: null };
   }
-  return unknown;
+  return { refetch: unknown, appendedRunId: cm.message.runId };
 }
 
 /** Replaces (or adds) one part in place. False when its message isn't in the view yet, so the caller can refetch. */

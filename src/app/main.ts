@@ -36,6 +36,7 @@ import {
   upsertSession,
 } from "./state";
 import type { Message, MessageDelta, Part, Project, ProviderModels, Run, RunStatus, Session } from "./types";
+import { pulseThemeEffect } from "./theme-effects";
 import { syncCustom } from "./themes";
 import { renderAuth } from "./views/auth";
 import { createChat, type ChatHandle, type ModelSel } from "./views/chat";
@@ -1022,9 +1023,12 @@ function onEvent(topic: string, name: string, data: unknown): void {
         if (p.message.role === "user" || p.parts.some(isInteractionPart)) refreshStateSoon();
         break;
       }
-      case "message.delta":
-        if (applyDelta(view, data as MessageDelta)) refetchMessagesSoon();
+      case "message.delta": {
+        const { refetch, appendedRunId } = applyDelta(view, data as MessageDelta);
+        if (refetch) refetchMessagesSoon();
+        if (appendedRunId !== null && appendedRunId === view.activeRunId) pulseThemeEffect();
         break;
+      }
       case "part.update": {
         const p = data as { messageId: string; part: Part };
         noteAnswer(view, p.part);

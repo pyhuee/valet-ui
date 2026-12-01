@@ -1,4 +1,5 @@
 // Port of Pavel Dobryakov's WebGL Fluid Simulation (MIT, see LICENSE), trimmed to run as a page background.
+import type { ThemeEffect } from "../theme-effects";
 import { context, createDoubleFbo, createFbo, type DoubleFbo, type Fbo, type Format, Program } from "./gl";
 import * as S from "./shaders";
 
@@ -21,6 +22,7 @@ const config = {
   SUNRAYS_RESOLUTION: 196,
   SUNRAYS_WEIGHT: 1,
 };
+const STREAM_SPLASH_INTERVAL_MS = 250;
 
 interface Color {
   r: number;
@@ -57,8 +59,8 @@ function hue(h: number): Color {
 const scale = (c: Color, k: number): Color => ({ r: c.r * k, g: c.g * k, b: c.b * k });
 const randomColor = (): Color => scale(hue(Math.random()), 0.15);
 
-/** Starts the simulation on a fixed canvas behind the page; returns a stop function, or null without WebGL2. */
-export function startFluid(): (() => void) | null {
+/** Starts the simulation on a fixed canvas behind the page, or returns null without WebGL2. */
+export function startFluid(): ThemeEffect | null {
   const canvas = document.createElement("canvas");
   canvas.className = "fluid-bg";
   canvas.setAttribute("aria-hidden", "true");
@@ -385,6 +387,8 @@ export function startFluid(): (() => void) | null {
   let last = performance.now();
   let colorTimer = 0;
   let ambient = 3;
+  let streamSplash = false;
+  let nextStreamSplashAt = 0;
   let frame = 0;
   const update = (now: number): void => {
     const dt = Math.min((now - last) / 1000, 0.016666);
@@ -399,6 +403,19 @@ export function startFluid(): (() => void) | null {
     if (ambient <= 0) {
       randomSplats(1 + Math.floor(Math.random() * 3));
       ambient = 3 + Math.random() * 4;
+    }
+    if (streamSplash) {
+      streamSplash = false;
+      if (now >= nextStreamSplashAt) {
+        nextStreamSplashAt = now + STREAM_SPLASH_INTERVAL_MS;
+        splat(
+          0.35 + Math.random() * 0.55,
+          0.28 + Math.random() * 0.36,
+          280 * (Math.random() - 0.5),
+          200 + Math.random() * 120,
+          scale(randomColor(), 4.5),
+        );
+      }
     }
     if (pointer.moved) {
       pointer.moved = false;
@@ -418,9 +435,14 @@ export function startFluid(): (() => void) | null {
   randomSplats(5 + Math.floor(Math.random() * 20));
   window.addEventListener("pointermove", onMove, { passive: true });
   frame = requestAnimationFrame(update);
-  return () => {
-    cancelAnimationFrame(frame);
-    window.removeEventListener("pointermove", onMove);
-    lose();
+  return {
+    pulse() {
+      streamSplash = true;
+    },
+    stop() {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onMove);
+      lose();
+    },
   };
 }
