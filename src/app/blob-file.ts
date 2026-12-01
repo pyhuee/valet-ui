@@ -1,4 +1,4 @@
-import { DOCX_MIME, type FileKind, type ProjectFile } from "../file-types";
+import { DOCX_MIME, type FileKind, PDF_MIME, type ProjectFile } from "../file-types";
 import * as api from "./api";
 import { langFor } from "./highlight";
 import type { PartData } from "./types";
@@ -37,6 +37,7 @@ export function blobKind(mime: string, name: string): ViewerFileKind {
   if (type.startsWith("audio/")) return "audio";
   if (type.startsWith("video/")) return "video";
   if (type === DOCX_MIME || /\.docx$/i.test(name)) return "docx";
+  if (type === PDF_MIME || /\.pdf$/i.test(name)) return "pdf";
   return textLike(type, name) ? "text" : "binary";
 }
 

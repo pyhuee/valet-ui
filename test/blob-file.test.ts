@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { attachmentFile, blobKind, MAX_BLOB_TEXT_BYTES, textLike } from "../src/app/blob-file";
-import { DOCX_MIME } from "../src/file-types";
+import { DOCX_MIME, PDF_MIME } from "../src/file-types";
 
 const part = (name: string, mime: string) => ({ type: "file" as const, blobId: "blb_1", name, mime });
 
@@ -9,7 +9,11 @@ describe("blobKind", () => {
     expect(blobKind("audio/mpeg", "voice.mp3")).toBe("audio");
     expect(blobKind("video/mp4", "clip.mp4")).toBe("video");
     expect(blobKind("application/zip", "report.zip")).toBe("binary");
-    expect(blobKind("application/pdf", "report.pdf")).toBe("binary");
+  });
+
+  test("recognizes PDF attachments by MIME or extension", () => {
+    expect(blobKind(PDF_MIME, "report")).toBe("pdf");
+    expect(blobKind("application/octet-stream", "Report.PDF")).toBe("pdf");
   });
 
   test("recognizes Word attachments by MIME or extension", () => {

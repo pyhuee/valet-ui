@@ -12,7 +12,8 @@
   "dependencies": {
     "@novnc/novnc": "1.7.0",
     "@valethq/sdk": "0.6.0",
-    "docx-preview": "0.4.1"
+    "docx-preview": "0.4.1",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.7",

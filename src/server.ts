@@ -3,9 +3,11 @@ import { join } from "node:path";
 import { BUNDLED_FONTS } from "./app/bundled-fonts";
 import { ANTHROPIC_FONT_SOURCE } from "./app/theme-css/absolutely";
 import { asset, serveAsset } from "./compress";
+import { PDF_ASSET_ROOT } from "./file-types";
 import { type ChunkConfig, chunkConfig } from "./paging";
 import { indexHtml, bootScript } from "./page";
 import { isPagePath, pageResponse } from "./pages";
+import { pdfAssets } from "./pdf-assets";
 import { isProxied, openUpstream, proxyRequest, sameOrigin, type WsData, wsHandlers } from "./proxy";
 import { probeVnc, type VncWsData, vncWsData, vncWsHandlers } from "./stream";
 import { vncFromPath, vncFromQuery } from "./vnc";
@@ -65,6 +67,7 @@ function csp(): string {
     "style-src 'unsafe-inline'",
     `font-src 'self' ${ANTHROPIC_FONT_SOURCE}`,
     "connect-src 'self'",
+    "worker-src 'self'",
     "img-src 'self' blob: data:",
     "media-src 'self'",
     "base-uri 'none'",
@@ -100,6 +103,7 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
   const htmlAsset = asset("text/html; charset=utf-8", indexHtml());
   const headers = { "content-security-policy": csp() };
   const bundleAsset = asset("text/javascript; charset=utf-8", bundle);
+  const servePdfAsset = pdfAssets();
 
   const authorizeStream = async (req: Request): Promise<boolean> => {
     try {
@@ -142,6 +146,10 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
       }
       if (path === "/") return serveAsset(req, htmlAsset, headers);
       if (path === "/app.js") return serveAsset(req, bundleAsset, headers);
+      if (path.startsWith(PDF_ASSET_ROOT)) {
+        const resource = await servePdfAsset(req, path.slice(PDF_ASSET_ROOT.length));
+        if (resource !== undefined) return resource;
+      }
       const font = fonts.get(path);
       if (font !== undefined) {
         return new Response(font, {

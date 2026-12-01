@@ -1,7 +1,7 @@
 import { open, realpath, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { PluginContext, RouteHandler } from "@valethq/sdk";
-import { DOCX_MIME, type FileKind, MAX_RAW_FILE_BYTES, type ProjectFile } from "./file-types";
+import { DOCX_MIME, type FileKind, MAX_RAW_FILE_BYTES, PDF_MIME, type ProjectFile } from "./file-types";
 
 export const MAX_FILE_BYTES = 1024 * 1024;
 const SNIFF_BYTES = 8000;
@@ -27,6 +27,7 @@ const MEDIA: Record<string, string> = {
   webm: "video/webm",
   mov: "video/quicktime",
   docx: DOCX_MIME,
+  pdf: PDF_MIME,
 };
 
 /** The media type the viewer can show for `path`, by extension; undefined for anything read as text. */
@@ -85,7 +86,7 @@ export async function readProjectFile(workspaceDir: string, input: string): Prom
   const mime = mediaType(real);
   if (mime !== undefined) {
     if (size > MAX_RAW_FILE_BYTES) throw tooLarge();
-    const kind = mime === DOCX_MIME ? "docx" : (mime.split("/")[0] as FileKind);
+    const kind = mime === DOCX_MIME ? "docx" : mime === PDF_MIME ? "pdf" : (mime.split("/")[0] as FileKind);
     return { ...base, kind, mime };
   }
   if (size > MAX_FILE_BYTES) throw tooLarge();
@@ -118,6 +119,7 @@ export async function openProjectMedia(
     "accept-ranges": "bytes",
     "x-content-type-options": "nosniff",
   });
+  if (mime === PDF_MIME) headers.set("content-disposition", "attachment");
   const file = Bun.file(real);
   const m = range === null ? null : /^bytes=(\d*)-(\d*)$/.exec(range.trim());
   if (m === null || (m[1] === "" && m[2] === "")) return new Response(file, { headers });

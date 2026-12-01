@@ -9,6 +9,7 @@ import { renderMarkdown } from "../markdown";
 import { docxView } from "./docx-view";
 import { type ImageStage, imageStage } from "./image-stage";
 import { copyImage, copyImageUrl, type FileData, saveBlob, saveUrl } from "./media";
+import { pdfView, type PdfView } from "./pdf-view";
 import { createVncView, type StreamView } from "../stream-view";
 
 /** A message's images, shown one at a time in a single tab. */
@@ -72,6 +73,8 @@ interface Tab {
   stage?: ImageStage;
   stream?: StreamView;
   streamStatus?: string;
+  pdf?: PdfView;
+  pdfPage?: number;
 }
 
 const WIDTH_KEY = "valet-ui.viewer-width";
@@ -265,7 +268,13 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
         ? ""
         : file.kind === "text"
           ? `${lineCount(file.text ?? "")} lines · ${langFor(file.rel)?.name ?? "Plain text"}`
-          : [tab.dims, file.kind === "docx" ? "DOCX" : typeLabel(file.rel), size].filter(Boolean).join(" · ");
+          : [
+              tab.dims,
+              file.kind === "docx" || file.kind === "pdf" ? file.kind.toUpperCase() : typeLabel(file.rel),
+              size,
+            ]
+              .filter(Boolean)
+              .join(" · ");
     seg.hidden = file === undefined || file.kind !== "text" || !isMarkdown(file.rel);
     nav.hidden = gallery === undefined || gallery.items.length < 2;
     if (gallery !== undefined) {
@@ -358,8 +367,17 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     tab.streamStatus = undefined;
   }
 
+  function closePdf(tab: Tab): void {
+    if (tab.pdf === undefined) return;
+    tab.pdfPage = tab.pdf.page();
+    tab.pdf.close();
+    tab.pdf = undefined;
+    tab.body = undefined;
+  }
+
   function buildBody(tab: Tab): HTMLElement {
     closeStream(tab);
+    closePdf(tab);
     if (isStream(tab.target)) {
       const view = createVncView(tab.target.stream, (state) => {
         tab.streamStatus = state.text;
@@ -384,6 +402,12 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
       return docxView(rawUrl(tab.target, rel), baseName(rel), close, (message) => {
         tab.error = message;
       });
+    }
+    if (tab.file.kind === "pdf") {
+      tab.pdf = pdfView(rawUrl(tab.target, tab.file.rel), tab.pdfPage ?? 1, (message) => {
+        tab.error = message;
+      });
+      return tab.pdf.node;
     }
     if (tab.file.kind !== "text") return mediaView(tab);
     if (tab.mode === "preview") {
@@ -440,7 +464,9 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
   function show(tab: Tab, fresh = false): void {
     active = tab;
     for (const other of tabs) {
-      if (other !== tab && other.stream !== undefined) {
+      if (other === tab) continue;
+      closePdf(other);
+      if (other.stream !== undefined) {
         closeStream(other);
         other.body = undefined;
       }
@@ -463,6 +489,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     const at = tabs.indexOf(tab);
     if (at < 0) return;
     closeStream(tab);
+    closePdf(tab);
     tabs.splice(at, 1);
     tab.button.remove();
     if (!settle || tab.target.sessionId !== session) return;
@@ -518,6 +545,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
 
   function hide(): void {
     if (!isOpen) return;
+    for (const tab of tabs) closePdf(tab);
     if (active?.stream !== undefined) {
       closeStream(active);
       active.body = undefined;

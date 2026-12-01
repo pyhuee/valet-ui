@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginContext, RouteHandler } from "@valethq/sdk";
-import { DOCX_MIME } from "../src/file-types";
+import { DOCX_MIME, PDF_MIME } from "../src/file-types";
 import { FileError, MAX_FILE_BYTES, openProjectMedia, readProjectFile, registerFiles } from "../src/files";
 
 let base: string;
@@ -20,6 +20,7 @@ beforeAll(async () => {
   await writeFile(join(root, "pic.PNG"), new Uint8Array([137, 80, 78, 71, 0, 1, 2, 3, 4, 5]));
   await writeFile(join(root, "big.png"), new Uint8Array(MAX_FILE_BYTES + 1));
   await writeFile(join(root, "Report.DOCX"), docxBytes);
+  await writeFile(join(root, "Report.PDF"), "%PDF-1.7\n");
   await writeFile(join(base, "secret.txt"), "nope");
   await symlink(join(base, "secret.txt"), join(root, "escape.txt"));
 });
@@ -143,6 +144,19 @@ describe("GET /file", () => {
     expect(raw.headers.get("content-type")).toBe(DOCX_MIME);
     expect(new Uint8Array(await raw.arrayBuffer())).toEqual(docxBytes);
     expect((await call("session=s1&path=Report.DOCX", "guest", "/file/raw")).status).toBe(403);
+  });
+
+  test("describes PDFs and serves their original bytes as a download", async () => {
+    const meta = await call("session=s1&path=Report.PDF");
+    expect(meta.status).toBe(200);
+    expect(await meta.json()).toMatchObject({ rel: "Report.PDF", kind: "pdf", mime: PDF_MIME, size: 9 });
+
+    const raw = await call("session=s1&path=Report.PDF", "owner", "/file/raw");
+    expect(raw.status).toBe(200);
+    expect(raw.headers.get("content-type")).toBe(PDF_MIME);
+    expect(raw.headers.get("content-disposition")).toBe("attachment");
+    expect(await raw.text()).toBe("%PDF-1.7\n");
+    expect((await call("session=s1&path=Report.PDF", "guest", "/file/raw")).status).toBe(403);
   });
 
   test("serves media bytes on /file/raw with the same checks", async () => {

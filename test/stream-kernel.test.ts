@@ -53,7 +53,7 @@ beforeAll(async () => {
   const pluginsDir = join(home, "plugins");
   mkdirSync(pluginsDir, { recursive: true });
   stagePlugin(pluginsDir, "valet-auth", AUTH_REPO);
-  stagePlugin(pluginsDir, "valet-ui", UI_REPO, ["@novnc/novnc", "docx-preview"]);
+  stagePlugin(pluginsDir, "valet-ui", UI_REPO, ["@novnc/novnc", "docx-preview", "pdfjs-dist"]);
 
   rfb = createServer((socket) => socket.write("RFB 003.008\n"));
   await new Promise<void>((resolve) => rfb.listen(0, "127.0.0.1", resolve));

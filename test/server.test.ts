@@ -28,6 +28,26 @@ describe("ui server", () => {
     expect((await res.text()).length).toBeGreaterThan(0);
   });
 
+  test("serves the PDF library, worker and decoding resources from its own origin", async () => {
+    const [html, library, worker, wasm, denied] = await Promise.all(
+      [
+        "/",
+        "/pdfjs/build/pdf.min.mjs",
+        "/pdfjs/build/pdf.worker.min.mjs",
+        "/pdfjs/wasm/openjpeg.wasm",
+        "/pdfjs/package.json",
+      ].map((path) => fetch(`${base}${path}`)),
+    );
+    expect(html?.headers.get("content-security-policy")).toContain("worker-src 'self'");
+    for (const script of [library, worker]) {
+      expect(script?.status).toBe(200);
+      expect(script?.headers.get("content-type")).toContain("javascript");
+      expect((await script?.text())?.length).toBeGreaterThan(0);
+    }
+    expect(wasm?.headers.get("content-type")).toBe("application/wasm");
+    expect(denied?.status).toBe(404);
+  });
+
   test("serves the bundled font and allows it in the CSP", async () => {
     const res = await fetch(`${base}/fonts/public-sans.woff2`);
     expect(res.status).toBe(200);

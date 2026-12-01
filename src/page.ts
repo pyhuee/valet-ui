@@ -1699,6 +1699,11 @@ button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accen
 .fv-md { padding: 22px; background: var(--panel); min-height: 100%; }
 .fv-docx { height: 100%; }
 .fv-docx iframe { display: block; width: 100%; height: 100%; border: 0; }
+.fv-pdf { display: flex; flex-direction: column; min-height: 100%; background: var(--panel); }
+.fv-pdf > .fv-empty { flex: 1; }
+.fv-pdf-nav { position: sticky; top: 0; z-index: 1; justify-content: center; padding: 4px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.fv-pdf-page { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 12px; }
+.fv-pdf-page canvas { display: block; max-width: 100%; height: auto; background: #fff; box-shadow: 0 1px 4px #0002; }
 .fv-media { display: grid; place-items: center; min-height: 100%; padding: 22px; background: var(--panel); }
 .fv-body:has(> .fv-stage) { overflow: hidden; }
 .fv-stage {
