@@ -18,6 +18,7 @@ export interface InputEnv {
   /** Current values of the whole form (for conditions and `{ $: path }` args). */
   root(): Record<string, unknown>;
   options(from: string, args: Args): Promise<OptionDef[]>;
+  optionsVersion?(): number;
   listSecrets(): Promise<SecretMeta[]>;
   putSecret(name: string, value: string): Promise<SecretMeta>;
   display(def: DisplayDef, item?: unknown): HTMLElement;
@@ -26,6 +27,8 @@ export interface InputEnv {
   /** Plugin id, for Paste's default secret name. */
   plugin: string;
 }
+
+type ItemValues = (() => unknown) | undefined;
 
 export interface Control {
   node: HTMLElement;
@@ -175,7 +178,7 @@ function textArea(f: InputDef, value: string, id: string, env: InputEnv): HTMLTe
 function optionLoader(
   f: InputDef,
   env: InputEnv,
-  item: unknown,
+  item: ItemValues,
   apply: (opts: OptionDef[], error?: string) => void,
 ) {
   const fixed = staticOptions(f);
@@ -187,19 +190,23 @@ function optionLoader(
       return;
     }
     const src = f.options as { from: string; args?: Args };
-    const args = resolveArgs(src.args, env.root(), item);
-    const key = JSON.stringify(args);
+    const args = resolveArgs(src.args, env.root(), item?.());
+    const key = JSON.stringify([env.optionsVersion?.(), args]);
     if (key === lastArgs) return;
     lastArgs = key;
     env
       .options(src.from, args)
-      .then((opts) => apply(opts))
-      .catch((e: unknown) => apply([], e instanceof Error ? e.message : String(e)));
+      .then((opts) => {
+        if (key === lastArgs) apply(opts);
+      })
+      .catch((e: unknown) => {
+        if (key === lastArgs) apply([], e instanceof Error ? e.message : String(e));
+      });
   };
   return load;
 }
 
-function selectControl(f: InputDef, value: unknown, id: string, env: InputEnv, item: unknown): Control {
+function selectControl(f: InputDef, value: unknown, id: string, env: InputEnv, item: ItemValues): Control {
   const current = typeof value === "string" ? value : undefined;
   const fixed = staticOptions(f);
   if (fixed !== undefined && (f.style === "segmented" || f.style === "cards")) {
@@ -256,12 +263,12 @@ function selectControl(f: InputDef, value: unknown, id: string, env: InputEnv, i
   load();
   return {
     node: el("div", {}, selectChip(select, "field-select"), note),
-    read: () => (select.value === "" ? undefined : select.value),
+    read: () => select.value || wanted,
     refresh: load,
   };
 }
 
-function multiControl(f: InputDef, value: unknown, id: string, env: InputEnv, item: unknown): Control {
+function multiControl(f: InputDef, value: unknown, id: string, env: InputEnv, item: ItemValues): Control {
   let picked = new Set(Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
   const node = el("div", { class: `checklist${f.style === "chips" ? " chips" : ""}`, id, role: "group" });
   const fill = (opts: OptionDef[], error?: string) => {
@@ -401,7 +408,7 @@ interface Child {
   when: InputDef["when"];
 }
 
-function childField(def: InputDef, value: unknown, env: InputEnv, path: string, item: unknown): Child {
+function childField(def: InputDef, value: unknown, env: InputEnv, path: string, item: ItemValues): Child {
   const id = nextId();
   const ctl = inputControl(def, value, env, id, path, item);
   const label = labelOf(def, def.id ?? "");
@@ -420,14 +427,14 @@ function fieldsOf(
   value: Record<string, unknown>,
   env: InputEnv,
   path: string,
-  item: unknown,
+  item: ItemValues,
 ): { nodes: HTMLElement[]; children: Child[] } {
   const nodes: HTMLElement[] = [];
   const children: Child[] = [];
   for (const raw of Array.isArray(inputs) ? (inputs as (InputDef | DisplayDef)[]) : []) {
     if (!isRecord(raw)) continue;
     if (typeof raw.id !== "string" || raw.type === undefined || isDisplayType(raw.type as string)) {
-      nodes.push(env.display(raw as DisplayDef, item));
+      nodes.push(env.display(raw as DisplayDef, item?.()));
       continue;
     }
     const c = childField(raw as InputDef, value[raw.id], env, `${path}.${raw.id}`, item);
@@ -453,20 +460,28 @@ const readChildren = (
   return Object.keys(out).length === 0 ? undefined : out;
 };
 
-function refreshChildren(children: Child[], env: InputEnv, item: unknown): void {
+function refreshChildren(children: Child[], env: InputEnv, item: ItemValues): void {
   for (const c of children) {
-    c.wrap.hidden = !evalCond(c.when, env.root(), item);
+    c.wrap.hidden = !evalCond(c.when, env.root(), item?.());
     c.ctl.refresh();
   }
 }
 
-function groupControl(f: InputDef, value: unknown, env: InputEnv, path: string, item: unknown): Control {
+function groupControl(f: InputDef, value: unknown, env: InputEnv, path: string, item: ItemValues): Control {
   const v = isRecord(value) ? value : {};
   const { nodes, children } = fieldsOf(f.inputs, v, env, path, item);
   const node = el("div", { class: `input-group ${f.layout === "row" ? "row" : "stack"}` }, ...nodes);
   const refresh = () => refreshChildren(children, env, item);
   refresh();
   return { node, read: () => readChildren(children), refresh };
+}
+
+function currentValue(control: Control | undefined, initial: unknown): unknown {
+  try {
+    return control === undefined ? initial : control.read();
+  } catch {
+    return initial;
+  }
 }
 
 function listControl(f: InputDef, value: unknown, env: InputEnv, path: string): Control {
@@ -476,7 +491,8 @@ function listControl(f: InputDef, value: unknown, env: InputEnv, path: string): 
   const rows: { ctl: Control; node: HTMLElement }[] = [];
   const add = (v: unknown) => {
     const i = rows.length;
-    const ctl = inputControl(item, v, env, nextId(), `${path}[${i}]`, v);
+    let ctl: Control | undefined;
+    ctl = inputControl(item, v, env, nextId(), `${path}[${i}]`, () => currentValue(ctl, v));
     const remove = iconButton("trash", "Remove");
     remove.type = "button";
     const row = el("div", { class: "rows-row" }, ctl.node, remove);
@@ -522,7 +538,10 @@ function mapControl(f: InputDef, value: unknown, env: InputEnv, path: string): C
   const rows: { key: HTMLInputElement; ctl: Control; node: HTMLElement }[] = [];
   const add = (k: string, v: unknown) => {
     const key = textInput({ ...keyDef, placeholder: labelOf(keyDef, "Key") }, k, nextId(), env);
-    const ctl = inputControl(valueDef, v, env, nextId(), `${path}[${JSON.stringify(k)}]`, v);
+    let ctl: Control | undefined;
+    ctl = inputControl(valueDef, v, env, nextId(), `${path}[${JSON.stringify(k)}]`, () =>
+      currentValue(ctl, v),
+    );
     const remove = iconButton("trash", "Remove");
     remove.type = "button";
     const row = el("div", { class: "rows-row" }, key, ctl.node, remove);
@@ -563,7 +582,7 @@ function mapControl(f: InputDef, value: unknown, env: InputEnv, path: string): C
   };
 }
 
-function variantControl(f: InputDef, value: unknown, env: InputEnv, path: string, item: unknown): Control {
+function variantControl(f: InputDef, value: unknown, env: InputEnv, path: string, item: ItemValues): Control {
   const tag = typeof f.tag === "string" ? f.tag : "kind";
   const cases = (Array.isArray(f.cases) ? f.cases : []) as {
     value: string;
@@ -626,7 +645,7 @@ export function inputControl(
   env: InputEnv,
   id: string,
   path: string,
-  item?: unknown,
+  item?: ItemValues,
 ): Control {
   const { type, f } = renderAs(input, env.types);
   switch (type) {

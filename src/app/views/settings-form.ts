@@ -90,9 +90,9 @@ function runtimeNode(
   rs: RuntimeView,
   plugin: string,
   deps: FormDeps,
-  update: (c: ContributionView) => void,
+  update: (c: ContributionView, reloadOptions?: boolean) => void,
 ): HTMLElement {
-  const run = async (action: string, args: Args) => update(await deps.action(plugin, action, args));
+  const run = async (action: string, args: Args) => update(await deps.action(plugin, action, args), true);
   const values = rs.values ?? {};
   const fields: { id: string; ctl: Control }[] = [];
   const env: InputEnv = {
@@ -203,16 +203,22 @@ export function configPage(page: SettingsPage, deps: FormDeps): HTMLElement {
   let projects: { id: string; name: string }[] | undefined;
   let advancedOpen = false;
   const runtimeSlots = new Map<string, HTMLElement>();
+  let optionsVersion = 0;
+  let refreshForm = () => {};
   let timer: ReturnType<typeof setInterval> | undefined;
 
   const pageSettings = () => page.subsections.flatMap((s) => s.items.filter(isSetting));
   const projectCapable = () => pageSettings().some((s) => s.scopes?.includes("project"));
 
-  const updateRuntime = (c: ContributionView) => {
+  const updateRuntime = (c: ContributionView, reloadOptions = false) => {
     runtime = c.subsections.filter((r) => page.runtime.some((p) => p.id === r.id));
     for (const rs of runtime) {
       const slot = runtimeSlots.get(rs.id);
       slot?.replaceChildren(runtimeNode(rs, plugin, deps, updateRuntime));
+    }
+    if (reloadOptions) {
+      optionsVersion++;
+      refreshForm();
     }
   };
 
@@ -263,10 +269,13 @@ export function configPage(page: SettingsPage, deps: FormDeps): HTMLElement {
         if (sec !== null) sec.hidden = list.querySelector(":scope > .set-row:not([hidden])") === null;
       }
     };
-    const run = async (action: string, args: Args) => updateRuntime(await deps.action(plugin, action, args));
+    refreshForm = refresh;
+    const run = async (action: string, args: Args) =>
+      updateRuntime(await deps.action(plugin, action, args), true);
     const env: InputEnv = {
       types,
       root,
+      optionsVersion: () => optionsVersion,
       options: (from, args) => {
         const ref = sourceRef(from, plugin);
         return deps.options(ref.plugin, ref.name, args);
@@ -389,6 +398,7 @@ export function configPage(page: SettingsPage, deps: FormDeps): HTMLElement {
         field.reset = false;
         resetNote.hidden = true;
         marks(true);
+        refresh();
         syncBar();
       };
       const ctlBox = wrap.lastElementChild as HTMLElement;
@@ -560,6 +570,11 @@ export function configPage(page: SettingsPage, deps: FormDeps): HTMLElement {
           .then((next) => {
             core = next;
             paint(true);
+            if (runtimeSlots.size > 0)
+              void deps
+                .refreshRuntime(plugin)
+                .then(updateRuntime)
+                .catch(() => {});
           })
           .catch((e: unknown) => {
             save.disabled = discard.disabled = false;
