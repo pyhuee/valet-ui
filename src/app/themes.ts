@@ -4,6 +4,7 @@
 // A theme may carry its own stylesheet, injected only while it is active.
 
 import { isEffect, syncEffect } from "./theme-effects";
+import { absolutely } from "./theme-css/absolutely";
 import { aurora } from "./theme-css/aurora";
 import { blueprint } from "./theme-css/blueprint";
 import { contrast } from "./theme-css/contrast";
@@ -562,24 +563,25 @@ export const THEMES: Theme[] = [
     "absolutely",
     "Absolutely!",
     "light",
-    { bg: "#faf9f5", text: "#141413", accent: "#d97757" },
+    { bg: "#faf9f5", text: "#181818", accent: "#d97757" },
     {
-      panel: "#f2f0e8",
-      surface: "#fdfcf9",
-      raised: "#e8e6dc",
-      border: "#e0ddd0",
+      panel: "#f3f2ed",
+      surface: "#ffffff",
+      raised: "#eae8e1",
+      border: "#dedcd4",
       strong: "#b0aea5",
       muted: "#5e5d59",
-      faint: "#8a877f",
-      "on-accent": "#141413",
-      user: "#e8e6dc",
-      code: "#f2f0e8",
+      faint: "#716e67",
+      "on-accent": "#181818",
+      user: "#efede7",
+      code: "#f3f2ed",
       danger: "#b9442f",
       warn: "#a8741a",
       ok: "#667a4a",
       shadow: "rgba(20, 20, 19, 0.08)",
     },
-    { sans: 'Lora, Georgia, "Times New Roman"', mono: MONO, heading: 'Poppins, Arial, "Helvetica Neue"' },
+    { sans: SANS, mono: MONO, heading: stackOf("Newsreader") },
+    absolutely,
   ),
   derived(
     "blossom",

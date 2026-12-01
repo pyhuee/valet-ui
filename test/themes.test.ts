@@ -106,10 +106,10 @@ describe("brand presets", () => {
   test("Absolutely! uses the brand colours and a heading font", () => {
     const t = THEMES.find((x) => x.id === "absolutely");
     expect(t?.name).toBe("Absolutely!");
-    expect([t?.colors.bg, t?.colors.text, t?.colors.accent]).toEqual(["#faf9f5", "#141413", "#d97757"]);
-    expect(t?.fonts?.heading).toStartWith("Poppins");
-    expect(t?.fonts?.sans).toStartWith("Lora");
-    expect(themeCss()).toMatch(/html\[data-theme="absolutely"\][^}]*--font-head: Poppins/);
+    expect([t?.colors.bg, t?.colors.text, t?.colors.accent]).toEqual(["#faf9f5", "#181818", "#d97757"]);
+    expect(t?.fonts?.heading).toStartWith("Newsreader");
+    expect(t?.fonts?.sans).toStartWith('"Public Sans"');
+    expect(themeCss()).toMatch(/html\[data-theme="absolutely"\][^}]*--font-head: Newsreader/);
   });
 });
 

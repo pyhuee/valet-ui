@@ -72,6 +72,7 @@ describe("theme css", () => {
   test("built-in stylesheets stay under the limit and have balanced braces", () => {
     const styled = THEMES.filter((t) => t.css !== undefined);
     expect(styled.map((t) => t.id)).toEqual([
+      "absolutely",
       "aurora",
       "glasshouse",
       "synthwave",

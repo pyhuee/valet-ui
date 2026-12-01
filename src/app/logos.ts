@@ -114,7 +114,8 @@ export function harnessMark(icon: string | undefined): HTMLSpanElement | undefin
   return icon !== undefined && isLogo(icon) ? logoMark(icon, "harness") : undefined;
 }
 
-const logoUrl = (id: LogoId): string => `url("data:image/svg+xml,${encodeURIComponent(LOGOS[id].svg)}")`;
+export const logoUrl = (id: LogoId): string =>
+  `url("data:image/svg+xml,${encodeURIComponent(LOGOS[id].svg)}")`;
 
 /** One mark, or for [harness, model] a `.logo-pair`: harness first, the model
  * mark over it. The pair carries the model mark's image as `--model-logo`,
