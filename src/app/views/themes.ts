@@ -1,5 +1,6 @@
 import { el, setShown } from "../dom";
 import { icon } from "../icons";
+import { EFFECTS } from "../theme-effects";
 import {
   allThemes,
   applyTheme,
@@ -387,7 +388,12 @@ function pane(t: Theme, hooks: PaneHooks): HTMLElement {
         el("h3", { text: t.name }),
         el("span", {
           class: "pane-sub",
-          text: `Built-in · ${t.scheme === "dark" ? "Dark" : "Light"}${t.css ? " · Custom CSS" : ""}`,
+          text: [
+            "Built-in",
+            t.scheme === "dark" ? "Dark" : "Light",
+            ...(t.css ? ["Custom CSS"] : []),
+            ...(t.effect ? [EFFECTS[t.effect]?.label ?? t.effect] : []),
+          ].join(" · "),
         }),
       ),
       customize,
@@ -462,6 +468,31 @@ function pane(t: Theme, hooks: PaneHooks): HTMLElement {
               class: "field-desc",
               text: "This theme's stylesheet. Customize to make a copy you can edit.",
             }),
+      ),
+    );
+  }
+
+  if (editable) {
+    const keys = Object.keys(EFFECTS);
+    const select = el("select", { "aria-label": "Background effect" }, el("option", { text: "None" }));
+    for (const k of keys) select.append(el("option", { text: EFFECTS[k]?.label ?? k }));
+    select.selectedIndex = t.effect === undefined ? 0 : keys.indexOf(t.effect) + 1;
+    select.addEventListener("change", () => {
+      const k = keys[select.selectedIndex - 1];
+      if (k === undefined) delete t.effect;
+      else t.effect = k;
+      persist();
+    });
+    cssGroup.push(
+      el(
+        "div",
+        { class: "swatch-group" },
+        el("span", { class: "group-label", text: "Background" }),
+        el("div", { class: "chip field-select" }, select, el("span", { class: "chevron" }, icon("chevron"))),
+        el("p", {
+          class: "field-desc",
+          text: "Runs behind the app while this theme is active. Off when reduced motion is on.",
+        }),
       ),
     );
   }

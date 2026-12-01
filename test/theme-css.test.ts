@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import {
   applyTheme,
   CSS_MAX,
   cleanTheme,
+  copyTheme,
   exportTheme,
   importTheme,
   saveCustom,
@@ -10,6 +11,7 @@ import {
   THEMES,
   themeBootScript,
 } from "../src/app/themes";
+import { EFFECTS } from "../src/app/theme-effects";
 
 const colors = (THEMES[0] as (typeof THEMES)[number]).colors;
 const good = { id: "my-css", name: "Styled", scheme: "dark", colors, css: ".sidebar { opacity: .9; }" };
@@ -19,7 +21,7 @@ interface FakeStyle {
   textContent: string;
 }
 
-function fakePage(search = "", stored: Record<string, string> = {}) {
+function fakePage(search = "", stored: Record<string, string> = {}, reducedMotion = false) {
   const store = new Map(Object.entries(stored));
   const styles: FakeStyle[] = [];
   const g = globalThis as Record<string, unknown>;
@@ -28,6 +30,7 @@ function fakePage(search = "", stored: Record<string, string> = {}) {
     setItem: (k: string, v: string) => store.set(k, v),
   };
   g.location = { search };
+  g.matchMedia = () => ({ matches: reducedMotion });
   g.document = {
     documentElement: { dataset: {} as Record<string, string> },
     head: { append: (s: FakeStyle) => styles.push(s), appendChild: (s: FakeStyle) => styles.push(s) },
@@ -45,6 +48,7 @@ afterEach(() => {
   const g = globalThis as Record<string, unknown>;
   delete g.localStorage;
   delete g.location;
+  delete g.matchMedia;
   delete g.document;
 });
 
@@ -137,5 +141,58 @@ describe("theme css", () => {
     const notSafe = fakePage("?safety", stored);
     new Function(themeBootScript)();
     expect(notSafe.styles).toHaveLength(1);
+  });
+});
+
+describe("theme effects", () => {
+  const log: string[] = [];
+  EFFECTS.test = {
+    label: "Test",
+    start: () => {
+      log.push("start");
+      return () => log.push("stop");
+    },
+  };
+  const styled = { ...good, id: "my-fx", effect: "test" };
+  afterEach(() => {
+    log.length = 0;
+  });
+  afterAll(() => {
+    delete EFFECTS.test;
+  });
+
+  test("only effects the app ships can be named", () => {
+    expect(cleanTheme(styled)?.effect).toBe("test");
+    for (const effect of ["nope", "constructor", "__proto__", 1])
+      expect(cleanTheme({ ...good, effect })).toBeNull();
+  });
+
+  test("export, import and copies keep the effect", () => {
+    const t = cleanTheme(styled) as (typeof THEMES)[number];
+    expect(importTheme(exportTheme(t))?.effect).toBe("test");
+    expect(copyTheme(t, "Copy").effect).toBe("test");
+  });
+
+  test("an effect starts with its theme and stops when another is applied", () => {
+    fakePage();
+    saveCustom([cleanTheme(styled) as (typeof THEMES)[number]]);
+    applyTheme("my-fx");
+    applyTheme("my-fx");
+    expect(log).toEqual(["start"]);
+    applyTheme("mono");
+    expect(log).toEqual(["start", "stop"]);
+  });
+
+  test("safe mode and reduced motion run no effect", () => {
+    for (const [search, reduced] of [
+      ["?safe", false],
+      ["", true],
+    ] as const) {
+      fakePage(search, {}, reduced);
+      saveCustom([cleanTheme(styled) as (typeof THEMES)[number]]);
+      applyTheme("my-fx");
+      applyTheme("mono");
+    }
+    expect(log).toEqual([]);
   });
 });

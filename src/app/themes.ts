@@ -3,6 +3,7 @@
 // Users can also make their own (kept in localStorage, see `saveCustom`).
 // A theme may carry its own stylesheet, injected only while it is active.
 
+import { isEffect, syncEffect } from "./theme-effects";
 import { aurora } from "./theme-css/aurora";
 import { blueprint } from "./theme-css/blueprint";
 import { contrast } from "./theme-css/contrast";
@@ -54,6 +55,8 @@ export interface Theme {
   fonts?: ThemeFonts;
   /** Extra stylesheet, applied on top of the app's own while this theme is active. */
   css?: string;
+  /** A background effect from theme-effects.ts, run while this theme is active. */
+  effect?: string;
   custom?: boolean;
 }
 
@@ -861,6 +864,10 @@ export function cleanTheme(raw: unknown): Theme | null {
     if (typeof r.css !== "string" || r.css.length > CSS_MAX) return null;
     if (r.css.trim() !== "") theme.css = r.css;
   }
+  if (r.effect !== undefined) {
+    if (!isEffect(r.effect)) return null;
+    theme.effect = r.effect;
+  }
   if (r.fonts !== undefined) {
     const f = r.fonts as Record<string, unknown> | null;
     const sans = cleanFontStack(f?.sans);
@@ -900,7 +907,7 @@ export function themeCss(list: Theme[] = THEMES): string {
  * the page was opened with `?safe`, before first paint. */
 export const themeBootScript = `try{var a=function(i,c){if(c){var s=document.createElement("style");s.id=i;s.textContent=c;document.head.appendChild(s)}};a(${JSON.stringify(STYLE_ID)},localStorage.getItem(${JSON.stringify(CUSTOM_CSS_KEY)}));if(!/[?&]safe(=|&|$)/.test(location.search))a(${JSON.stringify(THEME_STYLE_ID)},localStorage.getItem(${JSON.stringify(THEME_CSS_KEY)}));var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});if(t)document.documentElement.dataset.theme=t}catch(e){}`;
 
-/** `?safe` loads the page without any theme stylesheet, as a way out of one that breaks it. */
+/** `?safe` loads the page without any theme stylesheet or effect, as a way out of one that breaks it. */
 export const safeMode = (): boolean => new URLSearchParams(location.search).has("safe");
 
 let custom: Theme[] | null = null;
@@ -945,10 +952,12 @@ export function saveCustom(list: Theme[]): void {
   paintThemeCss();
 }
 
-/** Puts the active theme's stylesheet on the page and remembers it for the head script. */
+/** Puts the active theme's stylesheet and effect on the page and remembers the stylesheet for the head script. */
 function paintThemeCss(): void {
   const id = currentTheme();
-  const css = allThemes().find((t) => t.id === id)?.css ?? "";
+  const theme = allThemes().find((t) => t.id === id);
+  const css = theme?.css ?? "";
+  syncEffect(safeMode() ? undefined : theme?.effect);
   let style = document.getElementById(THEME_STYLE_ID);
   if (style === null) {
     style = document.createElement("style");
@@ -988,6 +997,7 @@ export function copyTheme(t: Theme, name: string): Theme {
   const copy: Theme = { id: freshId(name), name, scheme: t.scheme, colors: { ...t.colors }, custom: true };
   if (t.fonts !== undefined) copy.fonts = { ...t.fonts };
   if (t.css !== undefined) copy.css = t.css;
+  if (t.effect !== undefined) copy.effect = t.effect;
   return copy;
 }
 
@@ -999,6 +1009,7 @@ export function exportTheme(t: Theme): string {
       colors: t.colors,
       ...(t.fonts ? { fonts: t.fonts } : {}),
       ...(t.css ? { css: t.css } : {}),
+      ...(t.effect ? { effect: t.effect } : {}),
     },
     null,
     2,

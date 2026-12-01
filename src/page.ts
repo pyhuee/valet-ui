@@ -1443,10 +1443,11 @@ input.pane-name:focus { background: var(--raised); border-color: var(--strong); 
 .derive { display: flex; align-items: center; justify-content: flex-start; padding-left: 6px; }
 .derive .chip { height: auto; min-height: 34px; padding: 8px 12px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--border); white-space: normal; text-align: left; line-height: 1.3; }
 .font-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.font-fields .field-select { position: relative; }
-.font-fields .field-select .chevron { position: absolute; right: 12px; top: 50%; translate: 0 -50%; }
+.font-fields .field-select, .swatch-group > .field-select { position: relative; }
+:is(.font-fields, .swatch-group) .field-select .chevron { position: absolute; right: 12px; top: 50%; translate: 0 -50%; }
 .swatch-group > .field-desc { margin: 8px 0 0; }
 .theme-css { width: 100%; min-height: 160px; tab-size: 2; white-space: pre; }
+.fluid-bg { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
 .theme-pane .form-actions { margin-top: 0; padding-top: 14px; border-top: 1px solid var(--border); }
 .form { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
