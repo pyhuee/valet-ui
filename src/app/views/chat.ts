@@ -39,6 +39,7 @@ import type {
   Project,
   ProviderModels,
 } from "../types";
+import { createFileDrop } from "../file-drop";
 import { createAttachments, filePart } from "./attachments";
 import { emojiSuggestions } from "./emoji-suggestions";
 import { createDock } from "./interaction-dock";
@@ -1238,6 +1239,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     imageInput,
     fileInput,
   );
+  composer.append(createFileDrop(composer, (files) => attachments.add(files)));
   const composerWrap = el("div", { class: "composer-wrap" }, connLine, sendErr, composer);
 
   /** Docks the oldest waiting request (or the one stepped to) in the composer, and fits the composer around it. */

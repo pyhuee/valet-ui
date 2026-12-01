@@ -935,6 +935,15 @@ button.sub-row:hover .icon { color: var(--accent); transform: translateX(3px); }
 .composer.asking .composer-bar { flex-wrap: wrap; }
 .composer.asking .actions { margin-left: auto; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .composer.asking .dock-buttons { flex: 0 1 auto; min-width: 0; }
+.drop-overlay {
+  position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, var(--border)); border-radius: inherit;
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent));
+  color: var(--muted); opacity: 0; pointer-events: none; transition: opacity .18s ease;
+}
+.drop-overlay.on { opacity: 1; }
+.drop-hint { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.drop-hint .icon { width: 16px; height: 16px; }
 .attach-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px 0; }
 .attach-chip {
   display: inline-flex;
