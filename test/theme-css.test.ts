@@ -65,6 +65,26 @@ describe("theme css", () => {
     expect(importTheme(exportTheme(t))?.css).toBe(good.css);
   });
 
+  test("built-in stylesheets stay under the limit and have balanced braces", () => {
+    const styled = THEMES.filter((t) => t.css !== undefined);
+    expect(styled.map((t) => t.id)).toEqual([
+      "aurora",
+      "glasshouse",
+      "synthwave",
+      "phosphor",
+      "letterpress",
+      "neon-anime-rice",
+      "under-construction",
+      "contrast",
+    ]);
+    for (const t of styled) {
+      const css = t.css as string;
+      expect(css.length).toBeLessThan(CSS_MAX);
+      expect(css.split("{").length).toBe(css.split("}").length);
+      expect(css).not.toContain("${");
+    }
+  });
+
   test("applying a theme swaps in its stylesheet and stores it for the next load", () => {
     const page = fakePage();
     saveCustom([cleanTheme(good) as (typeof THEMES)[number]]);

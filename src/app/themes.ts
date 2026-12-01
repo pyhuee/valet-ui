@@ -3,6 +3,15 @@
 // Users can also make their own (kept in localStorage, see `saveCustom`).
 // A theme may carry its own stylesheet, injected only while it is active.
 
+import { aurora } from "./theme-css/aurora";
+import { contrast } from "./theme-css/contrast";
+import { glasshouse } from "./theme-css/glasshouse";
+import { letterpress } from "./theme-css/letterpress";
+import { neonAnimeRice } from "./theme-css/neon-anime-rice";
+import { phosphor } from "./theme-css/phosphor";
+import { synthwave } from "./theme-css/synthwave";
+import { underConstruction } from "./theme-css/under-construction";
+
 export interface ThemeColors {
   bg: string;
   panel: string;
@@ -130,12 +139,14 @@ const derived = (
   base: { bg: string; text: string; accent: string },
   over: Partial<ThemeColors> = {},
   fonts?: ThemeFonts,
+  css?: string,
 ): Theme => ({
   id,
   name,
   scheme,
   colors: { ...deriveColors(base, scheme), ...over },
   ...(fonts === undefined ? {} : { fonts }),
+  ...(css === undefined ? {} : { css }),
 });
 
 export const THEMES: Theme[] = [
@@ -561,6 +572,122 @@ export const THEMES: Theme[] = [
       faint: "#b0909f",
       "on-accent": "#ffffff",
     },
+  ),
+  derived(
+    "aurora",
+    "Aurora",
+    "dark",
+    { bg: "#070912", text: "#e7e9f5", accent: "#7cf0c5" },
+    {},
+    undefined,
+    aurora,
+  ),
+  derived(
+    "glasshouse",
+    "Glasshouse",
+    "light",
+    { bg: "#f6f3fc", text: "#1d1b2e", accent: "#6d4aff" },
+    { muted: "#59557a", faint: "#8f8aae" },
+    undefined,
+    glasshouse,
+  ),
+  derived(
+    "synthwave",
+    "Synthwave",
+    "dark",
+    { bg: "#1a0b2e", text: "#f5e9ff", accent: "#ff4fd8" },
+    { muted: "#c9a8e8", faint: "#8a6aa8", danger: "#ff5c8a", warn: "#ffd166", ok: "#5af7c8" },
+    undefined,
+    synthwave,
+  ),
+  derived(
+    "phosphor",
+    "Phosphor",
+    "dark",
+    { bg: "#120a02", text: "#ffb347", accent: "#ffcc66" },
+    {
+      muted: "#c98a3a",
+      faint: "#7a5420",
+      user: "#2a1806",
+      danger: "#ff6b4a",
+      warn: "#ffd27a",
+      ok: "#e6c060",
+    },
+    { sans: MONO, mono: MONO },
+    phosphor,
+  ),
+  derived(
+    "letterpress",
+    "Letterpress",
+    "light",
+    { bg: "#f3ede1", text: "#2a2420", accent: "#a3341f" },
+    { surface: "#f8f4ea", muted: "#62574c", faint: "#9a8e7e", "on-accent": "#f8f4ea" },
+    {
+      sans: `${(SANS_FONTS[5] as FontChoice).stack}, serif`,
+      mono: MONO,
+      heading: '"Playfair Display", Didot, "Bodoni 72", Georgia, serif',
+    },
+    letterpress,
+  ),
+  derived(
+    "neon-anime-rice",
+    "Neon Anime Rice",
+    "dark",
+    { bg: "#2a0047", text: "#ff8ae2", accent: "#00fff0" },
+    {
+      muted: "#d65bff",
+      faint: "#9b3dd6",
+      user: "#ff00c8",
+      danger: "#ff003c",
+      warn: "#fff200",
+      ok: "#00ff9d",
+    },
+    { sans: (SANS_FONTS[4] as FontChoice).stack, mono: MONO },
+    neonAnimeRice,
+  ),
+  derived(
+    "under-construction",
+    "Under Construction",
+    "dark",
+    { bg: "#000033", text: "#ffff00", accent: "#ff00ff" },
+    {
+      panel: "#008080",
+      muted: "#00ffff",
+      faint: "#c0c0c0",
+      danger: "#ff0000",
+      warn: "#ff8000",
+      ok: "#00ff00",
+    },
+    {
+      sans: '"Comic Sans MS", "Comic Sans", "Comic Neue", Chalkboard, cursive',
+      mono: '"Courier New", Courier',
+      heading: '"Times New Roman", Times',
+    },
+    underConstruction,
+  ),
+  derived(
+    "contrast",
+    "1.2:1",
+    "dark",
+    { bg: "#8e8e8e", text: "#9c9c9c", accent: "#a3a3a3" },
+    {
+      panel: "#909090",
+      surface: "#939393",
+      raised: "#969696",
+      border: "#999999",
+      strong: "#9a9a9a",
+      muted: "#989898",
+      faint: "#959595",
+      "on-accent": "#999999",
+      user: "#959595",
+      code: "#8c8c8c",
+      danger: "#a09494",
+      warn: "#a09c94",
+      ok: "#94a094",
+      shadow: "rgba(0, 0, 0, 0)",
+    },
+    undefined,
+    contrast,
   ),
 ];
 
