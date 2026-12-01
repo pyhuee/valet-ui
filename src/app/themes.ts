@@ -1,6 +1,7 @@
 // Colour + font themes. page.ts renders every preset into CSS custom
 // properties keyed by `html[data-theme]`; the first preset is the default.
 // Users can also make their own (kept in localStorage, see `saveCustom`).
+// A theme may carry its own stylesheet, injected only while it is active.
 
 export interface ThemeColors {
   bg: string;
@@ -35,6 +36,8 @@ export interface Theme {
   scheme: "dark" | "light";
   colors: ThemeColors;
   fonts?: ThemeFonts;
+  /** Extra stylesheet, applied on top of the app's own while this theme is active. */
+  css?: string;
   custom?: boolean;
 }
 
@@ -565,7 +568,10 @@ export const DEFAULT_THEME = (THEMES[0] as Theme).id;
 export const THEME_KEY = "valet-ui.theme";
 export const CUSTOM_KEY = "valet-ui.custom-themes";
 export const CUSTOM_CSS_KEY = "valet-ui.custom-css";
+export const THEME_CSS_KEY = "valet-ui.theme-css";
 const STYLE_ID = "custom-themes";
+const THEME_STYLE_ID = "theme-css";
+export const CSS_MAX = 64_000;
 
 export const COLOR_RE = /^(?:#[0-9a-f]{3,8}|rgba?\([\d\s.,%/]{3,40}\))$/i;
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -598,6 +604,10 @@ export function cleanTheme(raw: unknown): Theme | null {
     colors[k] = v;
   }
   const theme: Theme = { id: r.id, name: r.name.trim().slice(0, 40), scheme: r.scheme, colors, custom: true };
+  if (r.css !== undefined) {
+    if (typeof r.css !== "string" || r.css.length > CSS_MAX) return null;
+    if (r.css.trim() !== "") theme.css = r.css;
+  }
   if (r.fonts !== undefined) {
     const f = r.fonts as Record<string, unknown> | null;
     const sans = cleanFontStack(f?.sans);
@@ -633,8 +643,12 @@ export function themeCss(list: Theme[] = THEMES): string {
   ].join("\n");
 }
 
-/** Inline head script: applies the stored theme before first paint. */
-export const themeBootScript = `try{var c=localStorage.getItem(${JSON.stringify(CUSTOM_CSS_KEY)});if(c){var s=document.createElement("style");s.id=${JSON.stringify(STYLE_ID)};s.textContent=c;document.head.appendChild(s)}var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});if(t)document.documentElement.dataset.theme=t}catch(e){}`;
+/** Inline head script: applies the stored theme, and its stylesheet unless
+ * the page was opened with `?safe`, before first paint. */
+export const themeBootScript = `try{var a=function(i,c){if(c){var s=document.createElement("style");s.id=i;s.textContent=c;document.head.appendChild(s)}};a(${JSON.stringify(STYLE_ID)},localStorage.getItem(${JSON.stringify(CUSTOM_CSS_KEY)}));if(!/[?&]safe(=|&|$)/.test(location.search))a(${JSON.stringify(THEME_STYLE_ID)},localStorage.getItem(${JSON.stringify(THEME_CSS_KEY)}));var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});if(t)document.documentElement.dataset.theme=t}catch(e){}`;
+
+/** `?safe` loads the page without any theme stylesheet, as a way out of one that breaks it. */
+export const safeMode = (): boolean => new URLSearchParams(location.search).has("safe");
 
 let custom: Theme[] | null = null;
 
@@ -675,6 +689,26 @@ export function saveCustom(list: Theme[]): void {
   } catch {
     // private mode; the themes last until reload
   }
+  paintThemeCss();
+}
+
+/** Puts the active theme's stylesheet on the page and remembers it for the head script. */
+function paintThemeCss(): void {
+  const id = currentTheme();
+  const css = allThemes().find((t) => t.id === id)?.css ?? "";
+  let style = document.getElementById(THEME_STYLE_ID);
+  if (style === null) {
+    style = document.createElement("style");
+    style.id = THEME_STYLE_ID;
+    document.head.append(style);
+  }
+  const shown = safeMode() ? "" : css;
+  if (style.textContent !== shown) style.textContent = shown;
+  try {
+    localStorage.setItem(THEME_CSS_KEY, css);
+  } catch {
+    // private mode; the stylesheet is applied for this page only
+  }
 }
 
 /** Re-renders stored themes through the validator, so what the head script
@@ -700,12 +734,19 @@ export function freshId(name: string): string {
 export function copyTheme(t: Theme, name: string): Theme {
   const copy: Theme = { id: freshId(name), name, scheme: t.scheme, colors: { ...t.colors }, custom: true };
   if (t.fonts !== undefined) copy.fonts = { ...t.fonts };
+  if (t.css !== undefined) copy.css = t.css;
   return copy;
 }
 
 export function exportTheme(t: Theme): string {
   return JSON.stringify(
-    { name: t.name, scheme: t.scheme, colors: t.colors, ...(t.fonts ? { fonts: t.fonts } : {}) },
+    {
+      name: t.name,
+      scheme: t.scheme,
+      colors: t.colors,
+      ...(t.fonts ? { fonts: t.fonts } : {}),
+      ...(t.css ? { css: t.css } : {}),
+    },
     null,
     2,
   );
@@ -736,4 +777,5 @@ export function applyTheme(id: string): void {
   } catch {
     // private mode; the choice lasts until reload
   }
+  paintThemeCss();
 }

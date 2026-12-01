@@ -4,6 +4,7 @@ import {
   allThemes,
   applyTheme,
   COLOR_RE,
+  CSS_MAX,
   type FontChoice,
   type Theme,
   type ThemeColors,
@@ -376,7 +377,10 @@ function pane(t: Theme, hooks: PaneHooks): HTMLElement {
         "div",
         { class: "pane-title" },
         el("h3", { text: t.name }),
-        el("span", { class: "pane-sub", text: `Built-in · ${t.scheme === "dark" ? "Dark" : "Light"}` }),
+        el("span", {
+          class: "pane-sub",
+          text: `Built-in · ${t.scheme === "dark" ? "Dark" : "Light"}${t.css ? " · Custom CSS" : ""}`,
+        }),
       ),
       customize,
     );
@@ -414,6 +418,45 @@ function pane(t: Theme, hooks: PaneHooks): HTMLElement {
         ),
       ]
     : [];
+
+  const cssGroup: HTMLElement[] = [];
+  if (editable || t.css !== undefined) {
+    const css = el("textarea", {
+      class: "input mono theme-css",
+      rows: "10",
+      placeholder: ".sidebar { backdrop-filter: blur(20px); }",
+      "aria-label": "Custom CSS",
+      spellcheck: "false",
+      maxlength: String(CSS_MAX),
+    });
+    css.value = t.css ?? "";
+    css.readOnly = !editable;
+    css.addEventListener("input", () => {
+      if (css.value.trim() === "") delete t.css;
+      else t.css = css.value;
+      persist();
+    });
+    cssGroup.push(
+      el(
+        "div",
+        { class: "swatch-group" },
+        el("span", { class: "group-label", text: "Custom CSS" }),
+        css,
+        editable
+          ? el(
+              "p",
+              { class: "field-desc" },
+              "Applied to the whole app while this theme is active. If it breaks the page, add ",
+              el("code", { text: "?safe" }),
+              " to the address to load valet without theme CSS.",
+            )
+          : el("p", {
+              class: "field-desc",
+              text: "This theme's stylesheet. Customize to make a copy you can edit.",
+            }),
+      ),
+    );
+  }
 
   const status = el("span", { class: "form-status" });
   const exportBtn = el("button", { class: "chip", type: "button" });
@@ -453,6 +496,7 @@ function pane(t: Theme, hooks: PaneHooks): HTMLElement {
     group("Base", BASE, true, ...extras),
     ...GROUPS.map(([title, keys]) => group(title, keys)),
     ...fontGroup,
+    ...cssGroup,
     actions,
   );
   pick(picked, false);

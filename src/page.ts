@@ -1450,6 +1450,7 @@ input.pane-name:focus { background: var(--raised); border-color: var(--strong); 
 .font-fields .field-select { position: relative; }
 .font-fields .field-select .chevron { position: absolute; right: 12px; top: 50%; translate: 0 -50%; }
 .swatch-group > .field-desc { margin: 8px 0 0; }
+.theme-css { width: 100%; min-height: 160px; tab-size: 2; white-space: pre; }
 .theme-pane .form-actions { margin-top: 0; padding-top: 14px; border-top: 1px solid var(--border); }
 .form { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
