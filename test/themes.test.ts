@@ -115,12 +115,13 @@ describe("brand presets", () => {
 });
 
 describe("frutiger aero", () => {
-  test("is a glossy light preset with a sky scene and glass panels", () => {
+  test("loads the archive wallpaper over a drawn fallback, with glass panels", () => {
     const t = THEMES.find((x) => x.id === "frutiger-aero");
     expect(t?.name).toBe("Frutiger Aero");
     expect(t?.scheme).toBe("light");
     expect(t?.colors.accent).toBe("#009fe3");
     expect(t?.fonts?.sans).toContain("Frutiger");
+    expect(t?.css).toContain("https://frutigeraeroarchive.org/images/introduction/asadal.jpg");
     expect(t?.css).toContain("data:image/svg+xml");
     expect(t?.css).toContain("backdrop-filter");
     expect(t?.css).toContain("aero-bubbles");

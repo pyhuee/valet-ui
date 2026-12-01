@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { BUNDLED_FONTS } from "./app/bundled-fonts";
 import { ANTHROPIC_FONT_SOURCE } from "./app/theme-css/absolutely";
+import { AERO_WALLPAPER } from "./app/theme-css/frutiger-aero";
 import { asset, serveAsset } from "./compress";
 import { PDF_ASSET_ROOT } from "./file-types";
 import { type ChunkConfig, chunkConfig } from "./paging";
@@ -68,7 +69,7 @@ function csp(): string {
     `font-src 'self' ${ANTHROPIC_FONT_SOURCE}`,
     "connect-src 'self'",
     "worker-src 'self'",
-    "img-src 'self' blob: data:",
+    `img-src 'self' blob: data: ${AERO_WALLPAPER}`,
     "media-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",

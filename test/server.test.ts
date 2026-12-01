@@ -74,6 +74,9 @@ describe("ui server", () => {
       /font-src 'self' https:\/\/raw\.githubusercontent\.com\/matthieuhuguet\/anthropic-fonts\/[a-f0-9]{40}\/woff2-original\/;/,
     );
     expect(csp).toMatch(/script-src 'self' 'sha256-[^']+'/);
+    expect(csp).toContain(
+      "img-src 'self' blob: data: https://frutigeraeroarchive.org/images/introduction/asadal.jpg;",
+    );
   });
 
   test("404s everywhere else and on non-GET", async () => {
