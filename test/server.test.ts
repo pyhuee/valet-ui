@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { BUNDLED_FONTS } from "../src/app/bundled-fonts";
 import { startUiServer, type UiServer } from "../src/server";
 
 describe("ui server", () => {
@@ -33,6 +34,15 @@ describe("ui server", () => {
     expect(res.headers.get("content-type")).toBe("font/woff2");
     expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
     expect(res.headers.get("content-security-policy")).toContain("font-src 'self'");
+  });
+
+  test("serves every bundled font", async () => {
+    for (const f of BUNDLED_FONTS) {
+      const res = await fetch(`${base}/fonts/${f.id}.woff2`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("font/woff2");
+    }
+    expect((await fetch(`${base}/fonts/nope.woff2`)).status).toBe(404);
   });
 
   test("strict CSP only lets the page talk to its own origin", async () => {

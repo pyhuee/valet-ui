@@ -53,14 +53,23 @@ export interface Theme {
 export interface FontChoice {
   name: string;
   stack: string;
+  /** Ships with valet (bundled-fonts.ts) rather than relying on the device. */
+  bundled?: true;
 }
 
-// Only Public Sans is bundled; the rest resolve to fonts installed on the device.
 export const SANS_FONTS: FontChoice[] = [
   {
     name: "Public Sans",
     stack: '"Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto',
+    bundled: true,
   },
+  { name: "Newsreader", stack: "Newsreader, serif", bundled: true },
+  { name: "Bodoni Moda", stack: '"Bodoni Moda", serif', bundled: true },
+  { name: "Grenze Gotisch", stack: '"Grenze Gotisch", serif', bundled: true },
+  { name: "Comic Neue", stack: '"Comic Neue", cursive', bundled: true },
+  { name: "Caveat", stack: "Caveat, cursive", bundled: true },
+  { name: "Architects Daughter", stack: '"Architects Daughter", cursive', bundled: true },
+  { name: "VT323", stack: "VT323, monospace", bundled: true },
   { name: "System", stack: 'system-ui, -apple-system, "Segoe UI", Roboto' },
   { name: "Humanist", stack: 'Seravek, "Gill Sans Nova", "Gill Sans", Calibri, Candara, "Trebuchet MS"' },
   { name: "Geometric", stack: '"Avenir Next", Avenir, Montserrat, "Century Gothic", Futura' },
@@ -76,9 +85,11 @@ export const MONO_FONTS: FontChoice[] = [
   { name: "Cascadia Code", stack: '"Cascadia Code", "Cascadia Mono", ui-monospace, Consolas' },
   { name: "IBM Plex Mono", stack: '"IBM Plex Mono", ui-monospace, Menlo, Consolas' },
   { name: "Courier", stack: '"Courier New", Courier' },
+  { name: "VT323", stack: "VT323, monospace", bundled: true },
 ];
 
 const SANS = (SANS_FONTS[0] as FontChoice).stack;
+const stackOf = (name: string): string => (SANS_FONTS.find((f) => f.name === name) as FontChoice).stack;
 const MONO = (MONO_FONTS[0] as FontChoice).stack;
 export const DEFAULT_FONTS: ThemeFonts = { sans: SANS, mono: MONO };
 
@@ -532,7 +543,7 @@ export const THEMES: Theme[] = [
       faint: "#9a8a76",
       "on-accent": "#fbf7ec",
     },
-    { sans: (SANS_FONTS[5] as FontChoice).stack, mono: MONO },
+    { sans: stackOf("Serif"), mono: MONO },
   ),
   derived(
     "absolutely",
@@ -623,7 +634,7 @@ export const THEMES: Theme[] = [
     { bg: "#f3ede1", text: "#2a2420", accent: "#a3341f" },
     { surface: "#f8f4ea", muted: "#62574c", faint: "#9a8e7e", "on-accent": "#f8f4ea" },
     {
-      sans: `${(SANS_FONTS[5] as FontChoice).stack}, serif`,
+      sans: `${stackOf("Serif")}, serif`,
       mono: MONO,
       heading: '"Playfair Display", Didot, "Bodoni 72", Georgia, serif',
     },
@@ -642,7 +653,7 @@ export const THEMES: Theme[] = [
       warn: "#fff200",
       ok: "#00ff9d",
     },
-    { sans: (SANS_FONTS[4] as FontChoice).stack, mono: MONO },
+    { sans: stackOf("Rounded"), mono: MONO },
     neonAnimeRice,
   ),
   derived(

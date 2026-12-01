@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { BUNDLED_FONTS } from "./app/bundled-fonts";
 import { asset, serveAsset } from "./compress";
 import { type ChunkConfig, chunkConfig } from "./paging";
 import { indexHtml, bootScript } from "./page";
@@ -89,7 +90,12 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
   const bundle = await build.outputs[0]?.text();
   if (bundle === undefined) throw new Error("valet-ui bundle produced no output");
 
-  const font = await Bun.file(join(import.meta.dir, "app", "fonts", "public-sans-var.woff2")).arrayBuffer();
+  const fonts = new Map<string, ArrayBuffer>();
+  for (const f of BUNDLED_FONTS)
+    fonts.set(
+      `/fonts/${f.id}.woff2`,
+      await Bun.file(join(import.meta.dir, "app", "fonts", `${f.id}.woff2`)).arrayBuffer(),
+    );
   const htmlAsset = asset("text/html; charset=utf-8", indexHtml());
   const headers = { "content-security-policy": csp() };
   const bundleAsset = asset("text/javascript; charset=utf-8", bundle);
@@ -135,7 +141,8 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
       }
       if (path === "/") return serveAsset(req, htmlAsset, headers);
       if (path === "/app.js") return serveAsset(req, bundleAsset, headers);
-      if (path === "/fonts/public-sans.woff2") {
+      const font = fonts.get(path);
+      if (font !== undefined) {
         return new Response(font, {
           headers: { "content-type": "font/woff2", "cache-control": "public, max-age=86400", ...headers },
         });

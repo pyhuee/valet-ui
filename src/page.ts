@@ -1,3 +1,4 @@
+import { fontFaceCss } from "./app/bundled-fonts";
 import { logoPairCss } from "./app/logo-pair";
 import { themeBootScript, themeCss } from "./app/themes";
 
@@ -31,12 +32,7 @@ ${themeCss()}
   --tint: color-mix(in srgb, var(--text) 6%, transparent);
   --tint-strong: color-mix(in srgb, var(--text) 10%, transparent);
 }
-@font-face {
-  font-family: "Public Sans";
-  src: url("/fonts/public-sans.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
+${fontFaceCss()}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { height: 100%; }

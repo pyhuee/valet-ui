@@ -134,7 +134,15 @@ function fontField(
 ): HTMLElement {
   const preset = choices.findIndex((c) => c.stack === current);
   const select = el("select", { "aria-label": title });
-  for (const c of choices) select.append(el("option", { text: c.name }));
+  let group: HTMLOptGroupElement | undefined;
+  for (const c of choices) {
+    const label = c.bundled ? "Ships with valet" : "Installed on this device";
+    if (group?.label !== label) {
+      group = el("optgroup", { label });
+      select.append(group);
+    }
+    group.append(el("option", { text: c.name }));
+  }
   select.append(el("option", { text: "Custom…" }));
   select.selectedIndex = preset < 0 ? choices.length : preset;
   const input = el("input", {
@@ -413,7 +421,7 @@ function pane(t: Theme, hooks: PaneHooks): HTMLElement {
           ),
           el("p", {
             class: "field-desc",
-            text: "Custom fonts must be installed on this device (Public Sans is built in).",
+            text: "Fonts that ship with valet look the same everywhere. Others must be installed on this device.",
           }),
         ),
       ]
