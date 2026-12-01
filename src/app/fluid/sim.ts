@@ -22,7 +22,7 @@ const config = {
   SUNRAYS_RESOLUTION: 196,
   SUNRAYS_WEIGHT: 1,
 };
-const STREAM_SPLASH_INTERVAL_MS = 250;
+const STREAM_SPLASH_INTERVAL_MS = 180;
 
 interface Color {
   r: number;
