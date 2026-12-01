@@ -2,7 +2,7 @@ const starfield =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Crect width='120' height='120' fill='%23000033'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='10' cy='14' r='1'%3E%3Canimate attributeName='opacity' values='1;.1;1' dur='1.3s' repeatCount='indefinite'/%3E%3C/circle%3E%3Ccircle cx='70' cy='30' r='1.5'%3E%3Canimate attributeName='opacity' values='.2;1;.2' dur='.9s' repeatCount='indefinite'/%3E%3C/circle%3E%3Ccircle cx='40' cy='80' r='1'/%3E%3Ccircle cx='100' cy='96' r='1.2'%3E%3Canimate attributeName='opacity' values='1;.2;1' dur='1.7s' repeatCount='indefinite'/%3E%3C/circle%3E%3Ccircle cx='96' cy='60' r='.8'/%3E%3C/g%3E%3C/svg%3E";
 const flames =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cpath fill='%23ff6a00' d='M30 4c4 12 18 18 14 34-2 10-10 18-14 18s-12-8-14-18C12 26 26 20 30 4z'%3E%3CanimateTransform attributeName='transform' type='scale' values='1 1;1.06 .92;.96 1.05;1 1' dur='.6s' repeatCount='indefinite' additive='sum'/%3E%3C/path%3E%3Cpath fill='%23ffe600' d='M30 24c3 8 10 12 8 22-1 6-6 10-8 10s-7-4-8-10c-2-10 5-14 8-22z'/%3E%3C/svg%3E";
-const comic = '"Comic Sans MS", "Comic Sans", "Comic Neue", Chalkboard, cursive';
+const comic = '"Comic Neue", cursive';
 const win95 =
   "border: 2px solid; border-color: #fff #404040 #404040 #fff; box-shadow: inset -1px -1px #808080, inset 1px 1px #dfdfdf;";
 
@@ -45,7 +45,7 @@ body::after {
   margin-top: auto;
   padding: 6px;
   text-align: center;
-  font: 11px/1.4 "Courier New", Courier, monospace;
+  font: 15px/1.2 VT323, monospace;
   color: #00ff00;
   background: #000;
   border: 2px inset #c0c0c0;
@@ -93,7 +93,7 @@ body::after {
   padding: 2px 6px;
   background: linear-gradient(90deg, #000080, #1084d0);
   color: #fff;
-  font: 700 12px Tahoma, Verdana, sans-serif;
+  font: 700 12px var(--font);
 }
 .msg.user .bubble > * { padding: 0 12px; }
 .msg .bubble pre { background: #000; color: #00ff00; border: 2px inset #c0c0c0; border-radius: 0; }
@@ -117,9 +117,9 @@ body::after {
   background: #c0c0c0;
   color: #000;
   ${win95}
-  font-family: Tahoma, Verdana, sans-serif;
+  font-family: var(--font);
 }
 .modal-head { background: linear-gradient(90deg, #000080, #1084d0); padding: 4px 6px 4px 10px; margin: 3px; }
-.modal-head h2 { color: #fff; font: 700 13px Tahoma, Verdana, sans-serif; }
+.modal-head h2 { color: #fff; font: 700 13px var(--font); }
 .modal-head .icon-btn { color: #fff; }
 `;

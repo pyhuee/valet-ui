@@ -1,5 +1,5 @@
 export const phosphor = `
-:root { --r-md: 3px; --r-lg: 4px; --r-xl: 6px; }
+:root { --r-md: 3px; --r-lg: 4px; --r-xl: 6px; font-size-adjust: ex-height .5; }
 body { text-shadow: 0 0 1px currentColor, 0 0 7px rgba(255, 150, 30, .35); caret-color: #ffcc66; }
 body::after {
   content: "";

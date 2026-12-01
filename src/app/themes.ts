@@ -624,7 +624,7 @@ export const THEMES: Theme[] = [
       warn: "#ffd27a",
       ok: "#e6c060",
     },
-    { sans: MONO, mono: MONO },
+    { sans: "VT323, monospace", mono: "VT323, monospace" },
     phosphor,
   ),
   derived(
@@ -634,9 +634,9 @@ export const THEMES: Theme[] = [
     { bg: "#f3ede1", text: "#2a2420", accent: "#a3341f" },
     { surface: "#f8f4ea", muted: "#62574c", faint: "#9a8e7e", "on-accent": "#f8f4ea" },
     {
-      sans: `${stackOf("Serif")}, serif`,
+      sans: "Newsreader, serif",
       mono: MONO,
-      heading: '"Playfair Display", Didot, "Bodoni 72", Georgia, serif',
+      heading: '"Bodoni Moda", serif',
     },
     letterpress,
   ),
@@ -653,7 +653,7 @@ export const THEMES: Theme[] = [
       warn: "#fff200",
       ok: "#00ff9d",
     },
-    { sans: stackOf("Rounded"), mono: MONO },
+    undefined,
     neonAnimeRice,
   ),
   derived(
@@ -670,9 +670,9 @@ export const THEMES: Theme[] = [
       ok: "#00ff00",
     },
     {
-      sans: '"Comic Sans MS", "Comic Sans", "Comic Neue", Chalkboard, cursive',
-      mono: '"Courier New", Courier',
-      heading: '"Times New Roman", Times',
+      sans: '"Comic Neue", cursive',
+      mono: "VT323, monospace",
+      heading: '"Comic Neue", cursive',
     },
     underConstruction,
   ),
