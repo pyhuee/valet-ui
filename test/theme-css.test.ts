@@ -83,6 +83,7 @@ describe("theme css", () => {
       "golden-hour",
       "inspect-element",
       "lava-lamp",
+      "fluid",
       "newspaper",
       "neon-anime-rice",
       "under-construction",
@@ -165,6 +166,7 @@ describe("theme effects", () => {
     expect(cleanTheme(styled)?.effect).toBe("test");
     for (const effect of ["nope", "constructor", "__proto__", 1])
       expect(cleanTheme({ ...good, effect })).toBeNull();
+    expect(THEMES.find((t) => t.id === "fluid")?.effect).toBe("fluid");
   });
 
   test("export, import and copies keep the effect", () => {

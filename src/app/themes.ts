@@ -8,6 +8,7 @@ import { aurora } from "./theme-css/aurora";
 import { blueprint } from "./theme-css/blueprint";
 import { contrast } from "./theme-css/contrast";
 import { corkboard } from "./theme-css/corkboard";
+import { fluid } from "./theme-css/fluid";
 import { glasshouse } from "./theme-css/glasshouse";
 import { goldenHour } from "./theme-css/golden-hour";
 import { inspectElement } from "./theme-css/inspect-element";
@@ -161,6 +162,7 @@ const derived = (
   over: Partial<ThemeColors> = {},
   fonts?: ThemeFonts,
   css?: string,
+  effect?: string,
 ): Theme => ({
   id,
   name,
@@ -168,6 +170,7 @@ const derived = (
   colors: { ...deriveColors(base, scheme), ...over },
   ...(fonts === undefined ? {} : { fonts }),
   ...(css === undefined ? {} : { css }),
+  ...(effect === undefined ? {} : { effect }),
 });
 
 export const THEMES: Theme[] = [
@@ -737,6 +740,16 @@ export const THEMES: Theme[] = [
     { muted: "#f0c9bd", faint: "#b88a98" },
     undefined,
     lavaLamp,
+  ),
+  derived(
+    "fluid",
+    "Fluid",
+    "dark",
+    { bg: "#050508", text: "#f4f4f8", accent: "#ffffff" },
+    { muted: "#c4c4d0", faint: "#9a9aa8", "on-accent": "#050508" },
+    undefined,
+    fluid,
+    "fluid",
   ),
   derived(
     "newspaper",
