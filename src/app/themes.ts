@@ -4,11 +4,18 @@
 // A theme may carry its own stylesheet, injected only while it is active.
 
 import { aurora } from "./theme-css/aurora";
+import { blueprint } from "./theme-css/blueprint";
 import { contrast } from "./theme-css/contrast";
+import { corkboard } from "./theme-css/corkboard";
 import { glasshouse } from "./theme-css/glasshouse";
+import { goldenHour } from "./theme-css/golden-hour";
+import { inspectElement } from "./theme-css/inspect-element";
+import { lavaLamp } from "./theme-css/lava-lamp";
 import { letterpress } from "./theme-css/letterpress";
 import { neonAnimeRice } from "./theme-css/neon-anime-rice";
+import { newspaper } from "./theme-css/newspaper";
 import { phosphor } from "./theme-css/phosphor";
+import { receipt } from "./theme-css/receipt";
 import { synthwave } from "./theme-css/synthwave";
 import { underConstruction } from "./theme-css/under-construction";
 
@@ -639,6 +646,114 @@ export const THEMES: Theme[] = [
       heading: '"Bodoni Moda", serif',
     },
     letterpress,
+  ),
+  derived(
+    "receipt",
+    "Receipt",
+    "light",
+    { bg: "#cfc8b8", text: "#1f1f1d", accent: "#1f1f1d" },
+    { surface: "#fbfaf5", muted: "#4d4a43", faint: "#6f6b62", "on-accent": "#fbfaf5", user: "#fbfaf5" },
+    { sans: "VT323, monospace", mono: "VT323, monospace" },
+    receipt,
+  ),
+  derived(
+    "blueprint",
+    "Blueprint",
+    "dark",
+    { bg: "#123f6e", text: "#eaf2fb", accent: "#ffffff" },
+    {
+      panel: "#154778",
+      surface: "#174c80",
+      raised: "#1d5a93",
+      border: "#4f7eb0",
+      strong: "#9cbde0",
+      muted: "#b4cde8",
+      faint: "#86a9ce",
+      code: "#0f3760",
+      user: "#1a5288",
+      "on-accent": "#123f6e",
+    },
+    { sans: '"Architects Daughter", cursive', mono: MONO },
+    blueprint,
+  ),
+  derived(
+    "corkboard",
+    "Corkboard",
+    "light",
+    { bg: "#b98b5a", text: "#2b2118", accent: "#d7263d" },
+    {
+      panel: "#e9c98a",
+      surface: "#fdfbf4",
+      raised: "#f3e3bd",
+      border: "#cdb184",
+      strong: "#a88a5e",
+      muted: "#5a4632",
+      faint: "#7d6248",
+      user: "#fff59d",
+      code: "#f3efe2",
+    },
+    { sans: SANS, mono: MONO, heading: "Caveat, cursive" },
+    corkboard,
+  ),
+  derived(
+    "golden-hour",
+    "Golden Hour",
+    "dark",
+    { bg: "#1b1530", text: "#fff4e8", accent: "#ffb86b" },
+    { muted: "#ead2bf", faint: "#b9a2b4" },
+    { sans: SANS, mono: MONO, heading: '"Bodoni Moda", serif' },
+    goldenHour,
+  ),
+  derived(
+    "inspect-element",
+    "Inspect Element",
+    "dark",
+    { bg: "#202124", text: "#e8eaed", accent: "#8ab4f8" },
+    {
+      panel: "#292a2d",
+      surface: "#2d2e31",
+      raised: "#35363a",
+      border: "#3c4043",
+      strong: "#5f6368",
+      muted: "#bdc1c6",
+      faint: "#9aa0a6",
+      code: "#1b1b1d",
+      user: "#303134",
+      danger: "#f28b82",
+      warn: "#fdd663",
+      ok: "#81c995",
+    },
+    undefined,
+    inspectElement,
+  ),
+  derived(
+    "lava-lamp",
+    "Lava Lamp",
+    "dark",
+    { bg: "#1d0b2b", text: "#fff1ea", accent: "#ff8a5c" },
+    { muted: "#f0c9bd", faint: "#b88a98" },
+    undefined,
+    lavaLamp,
+  ),
+  derived(
+    "newspaper",
+    "Newspaper",
+    "light",
+    { bg: "#f2efe6", text: "#161616", accent: "#161616" },
+    {
+      surface: "#faf8f2",
+      panel: "#ebe7dc",
+      raised: "#e4dfd2",
+      border: "#cfc9bb",
+      strong: "#9a9386",
+      muted: "#4a4a4a",
+      faint: "#6e6e6e",
+      "on-accent": "#f2efe6",
+      user: "#faf8f2",
+      code: "#ebe7dc",
+    },
+    { sans: "Newsreader, serif", mono: MONO, heading: '"Bodoni Moda", serif' },
+    newspaper,
   ),
   derived(
     "neon-anime-rice",
