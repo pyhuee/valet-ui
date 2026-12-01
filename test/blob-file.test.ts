@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { attachmentFile, blobKind, MAX_BLOB_TEXT_BYTES, textLike } from "../src/app/blob-file";
+import { DOCX_MIME } from "../src/file-types";
 
 const part = (name: string, mime: string) => ({ type: "file" as const, blobId: "blb_1", name, mime });
 
@@ -9,6 +10,12 @@ describe("blobKind", () => {
     expect(blobKind("video/mp4", "clip.mp4")).toBe("video");
     expect(blobKind("application/zip", "report.zip")).toBe("binary");
     expect(blobKind("application/pdf", "report.pdf")).toBe("binary");
+  });
+
+  test("recognizes Word attachments by MIME or extension", () => {
+    expect(blobKind(DOCX_MIME, "report")).toBe("docx");
+    expect(blobKind("application/octet-stream", "Report.DOCX")).toBe("docx");
+    expect(blobKind("application/zip", "report.docx")).toBe("docx");
   });
 
   test("treats text mime types, source extensions and generic blobs as text candidates", () => {

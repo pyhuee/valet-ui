@@ -6,6 +6,7 @@ import { baseName, type FileRef, joinPath } from "../file-ref";
 import { highlightLines, langFor } from "../highlight";
 import { type IconName, icon, iconButton } from "../icons";
 import { renderMarkdown } from "../markdown";
+import { docxView } from "./docx-view";
 import { type ImageStage, imageStage } from "./image-stage";
 import { copyImage, copyImageUrl, type FileData, saveBlob, saveUrl } from "./media";
 import { createVncView, type StreamView } from "../stream-view";
@@ -90,6 +91,8 @@ const keyOf = (t: ViewerTarget): string => {
 const targetName = (t: ViewerTarget): string => (isStream(t) ? vncLabel(t.stream) : baseName(targetPath(t)));
 const imageAt = (g: Gallery): FileData => g.items[g.index] as FileData;
 const dirOf = (rel: string): string => rel.split("/").slice(0, -1).join("/");
+const rawUrl = (t: ViewerTarget, rel: string): string =>
+  isBlob(t) ? api.blobHref(t.blob.blobId) : api.fileUrl(t.sessionId, rel);
 
 function stored(key: string): string | null {
   try {
@@ -262,7 +265,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
         ? ""
         : file.kind === "text"
           ? `${lineCount(file.text ?? "")} lines · ${langFor(file.rel)?.name ?? "Plain text"}`
-          : [tab.dims, typeLabel(file.rel), size].filter(Boolean).join(" · ");
+          : [tab.dims, file.kind === "docx" ? "DOCX" : typeLabel(file.rel), size].filter(Boolean).join(" · ");
     seg.hidden = file === undefined || file.kind !== "text" || !isMarkdown(file.rel);
     nav.hidden = gallery === undefined || gallery.items.length < 2;
     if (gallery !== undefined) {
@@ -376,6 +379,12 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     }
     tab.stage = undefined;
     if (tab.file.kind === "binary") return binaryView(tab.file);
+    if (tab.file.kind === "docx") {
+      const { rel } = tab.file;
+      return docxView(rawUrl(tab.target, rel), baseName(rel), close, (message) => {
+        tab.error = message;
+      });
+    }
     if (tab.file.kind !== "text") return mediaView(tab);
     if (tab.mode === "preview") {
       const md = renderMarkdown(tab.file.text ?? "");
@@ -407,9 +416,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
       st.onError = failed;
       return st.node;
     }
-    const src = isBlob(tab.target)
-      ? api.blobHref(tab.target.blob.blobId)
-      : api.fileUrl(tab.target.sessionId, file.rel);
+    const src = rawUrl(tab.target, file.rel);
     const kind = file.kind === "audio" ? "audio" : "video";
     const player = el(kind, { class: `fv-${kind}`, src, controls: "", preload: "metadata" });
     player.addEventListener("error", failed);
@@ -445,7 +452,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     }
     renderHead(tab);
     if (tab.body === undefined || fresh) tab.body = buildBody(tab);
-    body.replaceChildren(tab.body);
+    if (body.firstElementChild !== tab.body) body.replaceChildren(tab.body);
     body.scrollTop = 0;
     markLines(tab);
     tab.button.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -539,7 +546,7 @@ export function createFileViewer(app: HTMLElement, setOpen: (open: boolean) => v
     }
     reveal();
     // Chat blobs are object URLs, freed when their chat is left; rebuild so they are fetched again.
-    show(tab, tab.target.gallery !== undefined || isBlob(tab.target));
+    show(tab, tab.target.gallery !== undefined || (isBlob(tab.target) && tab.file?.kind !== "docx"));
   }
 
   async function open(target: ViewerTarget): Promise<boolean> {

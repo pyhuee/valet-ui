@@ -3,10 +3,12 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginContext, RouteHandler } from "@valethq/sdk";
+import { DOCX_MIME } from "../src/file-types";
 import { FileError, MAX_FILE_BYTES, openProjectMedia, readProjectFile, registerFiles } from "../src/files";
 
 let base: string;
 let root: string;
+const docxBytes = new Uint8Array([80, 75, 3, 4, 0]);
 
 beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), "valet-ui-files-"));
@@ -17,6 +19,7 @@ beforeAll(async () => {
   await writeFile(join(root, "big.txt"), "x".repeat(MAX_FILE_BYTES + 1));
   await writeFile(join(root, "pic.PNG"), new Uint8Array([137, 80, 78, 71, 0, 1, 2, 3, 4, 5]));
   await writeFile(join(root, "big.png"), new Uint8Array(MAX_FILE_BYTES + 1));
+  await writeFile(join(root, "Report.DOCX"), docxBytes);
   await writeFile(join(base, "secret.txt"), "nope");
   await symlink(join(base, "secret.txt"), join(root, "escape.txt"));
 });
@@ -128,6 +131,18 @@ describe("GET /file", () => {
     const out = await call("session=s1&path=..%2Fsecret.txt");
     expect(out.status).toBe(403);
     expect(await out.json()).toEqual({ error: "This file is outside the project folder" });
+  });
+
+  test("describes a Word document and serves its original bytes", async () => {
+    const meta = await call("session=s1&path=Report.DOCX");
+    expect(meta.status).toBe(200);
+    expect(await meta.json()).toMatchObject({ rel: "Report.DOCX", kind: "docx", mime: DOCX_MIME, size: 5 });
+
+    const raw = await call("session=s1&path=Report.DOCX", "owner", "/file/raw");
+    expect(raw.status).toBe(200);
+    expect(raw.headers.get("content-type")).toBe(DOCX_MIME);
+    expect(new Uint8Array(await raw.arrayBuffer())).toEqual(docxBytes);
+    expect((await call("session=s1&path=Report.DOCX", "guest", "/file/raw")).status).toBe(403);
   });
 
   test("serves media bytes on /file/raw with the same checks", async () => {

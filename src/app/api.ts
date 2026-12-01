@@ -1,3 +1,4 @@
+import type { ProjectFile } from "../file-types";
 import type {
   ChatMessage,
   CorePluginSettings,
@@ -242,18 +243,19 @@ export async function uploadBlob(file: File): Promise<string> {
 /** Where a stored blob is served through the UI's relay; the session cookie authorises it. */
 export const blobHref = (blobId: string): string => `/api/core/blobs/${encodeURIComponent(blobId)}`;
 
-async function fetchBlob(blobId: string): Promise<Response> {
-  const res = await fetch(blobHref(blobId), { credentials: "include" });
+/** Raw file bytes, using the current session cookie for the request. */
+export async function readFileBytes(path: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(path, { credentials: "include", signal });
   if (!res.ok) {
     if (res.status === 401) hooks.onUnauthorized();
     throw new ApiError(res.status, `HTTP ${res.status}`);
   }
-  return res;
+  return res.blob();
 }
 
 /** A stored blob's bytes, for previews that need to inspect or decode them. */
 export async function readBlob(blobId: string): Promise<Blob> {
-  return (await fetchBlob(blobId)).blob();
+  return readFileBytes(blobHref(blobId));
 }
 
 const blobUrls = new Map<string, Promise<string>>();
@@ -262,7 +264,7 @@ const blobUrls = new Map<string, Promise<string>>();
 export function blobUrl(blobId: string): Promise<string> {
   let url = blobUrls.get(blobId);
   if (url === undefined) {
-    url = fetchBlob(blobId).then(async (res) => URL.createObjectURL(await res.blob()));
+    url = readBlob(blobId).then((blob) => URL.createObjectURL(blob));
     blobUrls.set(blobId, url);
     url.catch(() => blobUrls.delete(blobId));
   }
@@ -321,23 +323,13 @@ export const cancelRun = (runId: string): Promise<{ ok: boolean }> =>
 
 // ---- valet-ui file viewer (src/files.ts) ----
 
-export interface ProjectFile {
-  path: string;
-  rel: string;
-  root: string;
-  size: number;
-  kind: "text" | "image" | "audio" | "video";
-  mime?: string;
-  text?: string;
-}
-
 const fileQuery = (sessionId: string, path: string): string =>
   `session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`;
 
 export const readFile = (sessionId: string, path: string): Promise<ProjectFile> =>
   get(`/plugins/valet-ui/file?${fileQuery(sessionId, path)}`);
 
-/** Where the bytes of an image, audio or video file are served; the session cookie authorises it. */
+/** Where a project's raw file bytes are served; the session cookie authorises it. */
 export const fileUrl = (sessionId: string, path: string): string =>
   `/plugins/valet-ui/file/raw?${fileQuery(sessionId, path)}`;
 

@@ -3,7 +3,7 @@ import type { Subprocess } from "bun";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const CORE = process.env.VALET_CORE_DIR ?? join(import.meta.dir, "..", "..", "valet-core");
 const CORE_CLI = join(CORE, "packages/core/src/cli.ts");
@@ -29,15 +29,16 @@ function freePort(): number {
   return port;
 }
 
-function stagePlugin(pluginsDir: string, id: string, repo: string, novnc = false): void {
+function stagePlugin(pluginsDir: string, id: string, repo: string, dependencies: string[] = []): void {
   const dest = join(pluginsDir, id);
   mkdirSync(join(dest, "node_modules", "@valethq"), { recursive: true });
   cpSync(join(repo, "src"), join(dest, "src"), { recursive: true });
   cpSync(join(repo, "manifest.json"), join(dest, "manifest.json"));
   symlinkSync(SDK_DIR, join(dest, "node_modules", "@valethq", "sdk"));
-  if (novnc) {
-    mkdirSync(join(dest, "node_modules", "@novnc"), { recursive: true });
-    symlinkSync(join(repo, "node_modules", "@novnc", "novnc"), join(dest, "node_modules", "@novnc", "novnc"));
+  for (const dependency of dependencies) {
+    const target = join(dest, "node_modules", dependency);
+    mkdirSync(dirname(target), { recursive: true });
+    symlinkSync(join(repo, "node_modules", dependency), target);
   }
 }
 
@@ -52,7 +53,7 @@ beforeAll(async () => {
   const pluginsDir = join(home, "plugins");
   mkdirSync(pluginsDir, { recursive: true });
   stagePlugin(pluginsDir, "valet-auth", AUTH_REPO);
-  stagePlugin(pluginsDir, "valet-ui", UI_REPO, true);
+  stagePlugin(pluginsDir, "valet-ui", UI_REPO, ["@novnc/novnc", "docx-preview"]);
 
   rfb = createServer((socket) => socket.write("RFB 003.008\n"));
   await new Promise<void>((resolve) => rfb.listen(0, "127.0.0.1", resolve));

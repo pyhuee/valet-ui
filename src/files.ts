@@ -1,9 +1,9 @@
 import { open, realpath, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { PluginContext, RouteHandler } from "@valethq/sdk";
+import { DOCX_MIME, type FileKind, MAX_RAW_FILE_BYTES, type ProjectFile } from "./file-types";
 
 export const MAX_FILE_BYTES = 1024 * 1024;
-export const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
 const SNIFF_BYTES = 8000;
 
 const MEDIA: Record<string, string> = {
@@ -26,27 +26,11 @@ const MEDIA: Record<string, string> = {
   m4v: "video/mp4",
   webm: "video/webm",
   mov: "video/quicktime",
+  docx: DOCX_MIME,
 };
-
-export type FileKind = "text" | "image" | "audio" | "video";
 
 /** The media type the viewer can show for `path`, by extension; undefined for anything read as text. */
 export const mediaType = (path: string): string | undefined => MEDIA[extname(path).slice(1).toLowerCase()];
-
-export interface ProjectFile {
-  /** Absolute, symlink-resolved path. */
-  path: string;
-  /** Slash-separated path from the project folder. */
-  rel: string;
-  /** The project folder's name. */
-  root: string;
-  size: number;
-  kind: FileKind;
-  /** Media files only; their bytes come from the raw route. */
-  mime?: string;
-  /** Text files only. */
-  text?: string;
-}
 
 export class FileError extends Error {
   constructor(
@@ -94,14 +78,15 @@ async function locate(workspaceDir: string, input: string): Promise<Located> {
 
 const tooLarge = () => new FileError(413, "This file is too large to show");
 
-/** A text file with its contents, or a media file's kind and type (its bytes come from `openProjectMedia`). */
+/** Text and its contents, or the metadata for a file served through the raw route. */
 export async function readProjectFile(workspaceDir: string, input: string): Promise<ProjectFile> {
   const { real, rel, root, size } = await locate(workspaceDir, input);
   const base = { path: real, rel, root, size };
   const mime = mediaType(real);
   if (mime !== undefined) {
-    if (size > MAX_MEDIA_BYTES) throw tooLarge();
-    return { ...base, kind: mime.split("/")[0] as FileKind, mime };
+    if (size > MAX_RAW_FILE_BYTES) throw tooLarge();
+    const kind = mime === DOCX_MIME ? "docx" : (mime.split("/")[0] as FileKind);
+    return { ...base, kind, mime };
   }
   if (size > MAX_FILE_BYTES) throw tooLarge();
   const handle = await open(real, "r");
@@ -117,7 +102,7 @@ export async function readProjectFile(workspaceDir: string, input: string): Prom
   return { ...base, size: bytes.length, kind: "text", text: new TextDecoder().decode(bytes) };
 }
 
-/** The bytes of an image, audio or video file, honouring a single `Range: bytes=` request so media can seek. */
+/** The bytes of a supported file, honouring a single `Range: bytes=` request so media can seek. */
 export async function openProjectMedia(
   workspaceDir: string,
   input: string,
@@ -125,8 +110,8 @@ export async function openProjectMedia(
 ): Promise<Response> {
   const { real, size } = await locate(workspaceDir, input);
   const mime = mediaType(real);
-  if (mime === undefined) throw new FileError(415, "Only images, audio and video are served raw");
-  if (size > MAX_MEDIA_BYTES) throw tooLarge();
+  if (mime === undefined) throw new FileError(415, "This file type is not served raw");
+  if (size > MAX_RAW_FILE_BYTES) throw tooLarge();
   const headers = new Headers({
     "content-type": mime,
     "cache-control": "no-store",
@@ -148,7 +133,7 @@ export async function openProjectMedia(
 
 /**
  * `GET /plugins/<id>/file?session=<id>&path=<path>`: a file from the session's project folder, as JSON.
- * `GET /plugins/<id>/file/raw?session=<id>&path=<path>`: the bytes of an image, audio or video file there.
+ * `GET /plugins/<id>/file/raw?session=<id>&path=<path>`: the bytes of a supported binary file there.
  */
 export function registerFiles(ctx: PluginContext): void {
   const serve =

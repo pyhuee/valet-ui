@@ -1697,6 +1697,8 @@ button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accen
 .tk-f { color: color-mix(in srgb, var(--warn) 45%, var(--text)); }
 .tk-t { color: color-mix(in srgb, #60a5fa 65%, var(--text)); }
 .fv-md { padding: 22px; background: var(--panel); min-height: 100%; }
+.fv-docx { height: 100%; }
+.fv-docx iframe { display: block; width: 100%; height: 100%; border: 0; }
 .fv-media { display: grid; place-items: center; min-height: 100%; padding: 22px; background: var(--panel); }
 .fv-body:has(> .fv-stage) { overflow: hidden; }
 .fv-stage {

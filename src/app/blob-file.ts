@@ -1,12 +1,13 @@
+import { DOCX_MIME, type FileKind, type ProjectFile } from "../file-types";
 import * as api from "./api";
 import { langFor } from "./highlight";
 import type { PartData } from "./types";
 
 export type BlobData = Extract<PartData, { type: "file" }>;
-export type ViewerFileKind = api.ProjectFile["kind"] | "binary";
+export type ViewerFileKind = FileKind | "binary";
 
 /** The viewer's file record. Project files come from `/file`; attachments are synthesized from their blob. */
-export interface ViewerFile extends Omit<api.ProjectFile, "kind"> {
+export interface ViewerFile extends Omit<ProjectFile, "kind"> {
   kind: ViewerFileKind;
 }
 
@@ -35,6 +36,7 @@ export function blobKind(mime: string, name: string): ViewerFileKind {
   if (type.startsWith("image/")) return "image";
   if (type.startsWith("audio/")) return "audio";
   if (type.startsWith("video/")) return "video";
+  if (type === DOCX_MIME || /\.docx$/i.test(name)) return "docx";
   return textLike(type, name) ? "text" : "binary";
 }
 
