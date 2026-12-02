@@ -1051,9 +1051,13 @@ function onEvent(topic: string, name: string, data: unknown): void {
         sessions?: Session[];
       };
       const removed = new Set(removedSessionIds);
+      for (const session of sessions) {
+        if (session.projectId !== app.projectId) removed.add(session.id);
+      }
       app.sessions = app.sessions.filter((session) => !removed.has(session.id));
       if (app.view && removed.has(app.view.session.id)) app.view = null;
       for (const session of sessions) {
+        if (removed.has(session.id)) continue;
         app.sessions = upsertSession(app.sessions, session);
         if (app.view?.session.id === session.id) app.view.session = session;
       }
