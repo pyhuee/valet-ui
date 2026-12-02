@@ -318,11 +318,13 @@ class FakeEl {
   }
   querySelectorAll(sel: string): FakeEl[] {
     const cls = sel.startsWith(".") ? sel.slice(1) : sel;
+    const attr = /^\[(data-[\w-]+)\]$/.exec(sel)?.[1];
     const out: FakeEl[] = [];
     const walk = (n: FakeEl): void => {
       for (const c of n.children) {
         if (c instanceof FakeEl) {
-          if ((c.attrs.get("class") ?? "").split(" ").includes(cls)) out.push(c);
+          if (attr === undefined ? (c.attrs.get("class") ?? "").split(" ").includes(cls) : c.attrs.has(attr))
+            out.push(c);
           walk(c);
         }
       }
@@ -690,6 +692,46 @@ describe("render cost", () => {
       expect(findByClass(root, "part-row")).toBe(row);
       expect(status.textContent).toBe("running 0:05");
     });
+  });
+
+  test("working time ticks during a quiet reply and stops when it finishes", () => {
+    const g = globalThis as Record<string, unknown>;
+    const savedSetInterval = g.setInterval;
+    const savedClearInterval = g.clearInterval;
+    let refresh: (() => void) | undefined;
+    g.setInterval = (fn: () => void) => {
+      refresh = fn;
+      return 1;
+    };
+    g.clearInterval = () => {
+      refresh = undefined;
+    };
+    setPreference("hideWork", true);
+    try {
+      withChat((chat, root, tick) => {
+        const started = 1_000_000 - 5_000;
+        const view = viewWith([toolPart({}, { createdAt: started, updatedAt: started + 3_000 })]);
+        const reply = view.messages[0] as ChatMessage;
+        reply.message = { ...reply.message, status: "streaming" };
+        chat.update(view, []);
+        Object.defineProperty(findByClass(root, "main") as FakeEl, "isConnected", { value: true });
+        const label = findByClass(root, "working-status") as FakeEl;
+        expect(label.children.map(String).join("")).toBe("Working for 5s");
+        expect(label.attrs.get("data-live")).toBe("working");
+        tick(61_000);
+        refresh?.();
+        expect(label.textContent).toBe("Working for 1m 6s");
+        reply.message = { ...reply.message, status: "complete" };
+        chat.update(view, []);
+        expect(label.children.map(String).join("")).toBe("Worked for 3s");
+        expect(label.attrs.has("data-live")).toBe(false);
+        expect(refresh).toBeUndefined();
+      });
+    } finally {
+      setPreference("hideWork", false);
+      g.setInterval = savedSetInterval;
+      g.clearInterval = savedClearInterval;
+    }
   });
 
   test("a finished step carries no live tag", () => {

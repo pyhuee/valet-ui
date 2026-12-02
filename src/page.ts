@@ -583,7 +583,8 @@ button.chip:active:not(:disabled) { transform: none; }
 .working > summary { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; color: var(--muted); font-size: 13px; cursor: pointer; list-style: none; }
 .working > summary::-webkit-details-marker { display: none; }
 .working > summary:hover { color: var(--text); }
-.working > summary .icon { width: 14px; height: 14px; }
+.working-status { font-variant-numeric: tabular-nums; }
+.working > summary .icon { width: 14px; height: 14px; transition: transform .2s var(--ease-focus); }
 .working[open] > summary .icon { transform: rotate(90deg); }
 .working-body { display: grid; gap: 6px; margin: 2px 0 10px; padding-left: 12px; border-left: 1px solid var(--border); }
 .working:has(+ *) { margin-bottom: 8px; }
@@ -715,8 +716,8 @@ button.chip:active:not(:disabled) { transform: none; }
 .part-row .status.error, .part-row .status.denied { color: var(--danger); }
 .part-row .status.need { color: var(--st-need); }
 .part-row .ix-sum { margin: 0 0 6px; color: var(--muted); }
-/* A step still running: a light sweeps across its status. */
-.part-row > summary .status[data-live], .sub-status[data-live] {
+/* A light sweeps across live status text. */
+.part-row > summary .status[data-live], .sub-status[data-live], .working-status[data-live], .conn-status {
   --shim: var(--faint);
   color: transparent;
   background: linear-gradient(100deg, var(--shim) 40%, var(--text) 50%, var(--shim) 60%) 100% 0 / 250% 100% no-repeat;
@@ -734,15 +735,15 @@ button.chip:active:not(:disabled) { transform: none; }
 .part-origin { margin-top: 6px; font-size: 10.5px; color: var(--faint); }
 .part-origin a { color: inherit; text-underline-offset: 2px; }
 .part-row .body { margin: 4px 0 0 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border); max-height: 260px; overflow-y: auto; }
-.part-row::details-content, .set-adv::details-content {
+.part-row::details-content, .set-adv::details-content, .working::details-content {
   block-size: 0;
   overflow-y: clip;
   opacity: 0;
   interpolate-size: allow-keywords;
   transition: block-size .25s var(--ease-focus), opacity .22s ease, content-visibility .25s allow-discrete;
 }
-.part-row[open]::details-content, .set-adv[open]::details-content { block-size: auto; opacity: 1; }
-.part-row.toggled .body { --fx-from: translateY(-4px); --fx-blur: 3px; animation: focus-in .3s var(--ease-focus); }
+.part-row[open]::details-content, .set-adv[open]::details-content, .working[open]::details-content { block-size: auto; opacity: 1; }
+.part-row.toggled .body, .working.toggled > .working-body { --fx-from: translateY(-4px); --fx-blur: 3px; animation: focus-in .3s var(--ease-focus); }
 .part-row .body pre { margin: 0; padding: 0; border: none; border-radius: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: var(--muted); }
 .part-row + :not(.part-row), :not(.part-row) + .part-row { margin-top: 10px; }
 .sub-card { display: flex; flex-direction: column; gap: 2px; width: min(100%, 460px); margin: 8px 0; padding: 10px 6px 6px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--raised); font-size: 13px; line-height: 1.4; }
@@ -1890,6 +1891,7 @@ button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accen
     transition-property: color, background-color, border-color, opacity, box-shadow, outline-color !important;
   }
   .dot.pop, .dot.running, .msg.enter .deck-card, .loading span, .msg.partial .bubble::after { animation: none !important; }
+  .working-status[data-live], .conn-status { animation: none !important; background: none; color: inherit; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 

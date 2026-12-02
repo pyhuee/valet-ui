@@ -41,7 +41,7 @@ import type {
   Project,
   ProviderModels,
 } from "../types";
-import { workedLabel, workingParts } from "../working";
+import { workedLabel, workingLabel, workingParts, workStartedAt } from "../working";
 import { createFileDrop } from "../file-drop";
 import { createAttachments, filePart } from "./attachments";
 import { emojiSuggestions } from "./emoji-suggestions";
@@ -152,7 +152,7 @@ const liveLabel = (word: string, since: number): string =>
   Date.now() - since > TIMER_MIN_MS ? `${word} ${elapsed(since)}` : word;
 
 /** Tags a status label so the 1s tick can rewrite its text without re-rendering the message. */
-function markLive(node: Element | null, word: "running" | "thinking", since: number): void {
+function markLive(node: Element | null, word: "running" | "thinking" | "working", since: number): void {
   node?.setAttribute("data-live", word);
   node?.setAttribute("data-since", String(since));
 }
@@ -226,6 +226,14 @@ interface PartUi {
 /** Drops the redundant "complete"/"done" word; keeps exit code and run time. */
 export const quietStatus = (label: string): string => label.replace(/^(complete|done)( · )?/, "");
 
+function animateDisclosure(details: HTMLDetailsElement, opening: boolean): void {
+  details.classList.remove("toggled");
+  if (!opening) return;
+  // Flush styles so reopening restarts the body animation.
+  void details.offsetWidth;
+  details.classList.add("toggled");
+}
+
 function partRow(
   part: Pick<Part, "id">,
   title: string,
@@ -246,12 +254,7 @@ function partRow(
   summary.addEventListener("click", () => {
     const opening = !details.open;
     ui.openState.set(part.id, opening);
-    details.classList.remove("toggled");
-    if (!opening) return;
-    // Re-adding an already-present class is a no-op, so flush styles between
-    // remove and add to restart the body-in animation on every open.
-    void details.offsetWidth;
-    details.classList.add("toggled");
+    animateDisclosure(details, opening);
   });
   details.append(summary, body);
   return details;
@@ -641,15 +644,14 @@ function renderMessage(cm: ChatMessage, ui: PartUi, view: SessionView, anim: str
         const details = el("details", { class: "working", "data-work-id": cm.message.id });
         details.open = ui.workOpen.has(cm.message.id);
         workBody = el("div", { class: "working-body" });
-        details.append(
-          el(
-            "summary",
-            {},
-            el("span", { text: cm.message.status === "streaming" ? "Working…" : workedLabel(work) }),
-            icon("chevronRight"),
-          ),
-          workBody,
+        const since = cm.message.status === "streaming" ? workStartedAt(work) : null;
+        const label = el(
+          "span",
+          { class: "working-status" },
+          since === null ? workedLabel(work) : workingLabel(since),
         );
+        if (since !== null) markLive(label, "working", since);
+        details.append(el("summary", {}, label, icon("chevronRight")), workBody);
         currentBubble().append(details);
       }
       const node = renderPart(part, ui);
@@ -836,7 +838,11 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   queuedBadge.style.display = "none";
   const contextBar = el("div", { class: "context-bar", tabindex: "0", role: "img" }, ring, tip);
   const messages = el("div", { class: "messages" });
-  const connLine = el("div", { class: "hint conn", text: "Reconnecting…" });
+  const connLine = el(
+    "div",
+    { class: "hint conn" },
+    el("span", { class: "conn-status", text: "Reconnecting…" }),
+  );
   const sendErr = el("div", { class: "hint send-error" });
   sendErr.style.display = "none";
   const textarea = el("textarea", { placeholder: "Message…", rows: "1", enterkeyhint: "enter" });
@@ -1142,8 +1148,10 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     const summary = (ev.target as Element | null)?.closest(".working > summary");
     const work = summary?.parentElement as HTMLDetailsElement | undefined;
     if (work != null && work.dataset.workId !== undefined) {
-      if (work.open) workOpen.delete(work.dataset.workId);
-      else workOpen.add(work.dataset.workId);
+      const opening = !work.open;
+      if (opening) workOpen.add(work.dataset.workId);
+      else workOpen.delete(work.dataset.workId);
+      animateDisclosure(work, opening);
       return;
     }
     if (fileClick(ev) || streamClick(ev)) return;
@@ -1398,7 +1406,10 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     const touched: HTMLElement[] = [];
     const runningTools = new Set<string>();
     let liveReasoning = false;
+    let liveWork = false;
+    const hideWork = uiPreferences().hideWork;
     for (const cm of view.messages) {
+      if (hideWork && cm.message.status === "streaming" && cm.parts.length > 0) liveWork = true;
       for (const p of cm.parts) {
         if (p.data.type === "tool-call" && p.data.status === "running") runningTools.add(p.id);
         if (p.data.type === "reasoning" && p.status === "streaming") liveReasoning = true;
@@ -1478,14 +1489,15 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     }
     if (fading.length > 0) trimEntrances(fading);
     askOlder();
-    syncTick(runningTools.size > 0 || liveReasoning);
+    syncTick(runningTools.size > 0 || liveReasoning || liveWork);
   }
 
   /** Rewrites the elapsed time on running and thinking steps in place; the messages themselves are not re-rendered. */
   function refreshTimers(): void {
     for (const n of messages.querySelectorAll<HTMLElement>("[data-live]")) {
       const since = Number(n.dataset.since);
-      const text = liveLabel(n.dataset.live ?? "", since);
+      const word = n.dataset.live ?? "";
+      const text = word === "working" ? workingLabel(since) : liveLabel(word, since);
       if (n.textContent !== text) n.textContent = text;
       // A quiet step emits no updates to re-render it, so the tick opens it
       // once it is old enough; a row the reader toggled is left alone.
