@@ -28,6 +28,24 @@ describe("ui server", () => {
     expect((await res.text()).length).toBeGreaterThan(0);
   });
 
+  test("preloads shared code and serves on-demand modules as immutable assets", async () => {
+    const html = await (await fetch(`${base}/`)).text();
+    const app = await (await fetch(`${base}/app.js`)).text();
+    const preloads = [...html.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((match) => match[1]);
+    expect(preloads.length).toBeGreaterThan(0);
+
+    for (const feature of ["docx-preview", "rfb", "settings"]) {
+      const path = app.match(new RegExp(`/assets/${feature}-[a-z0-9]+\\.js`))?.[0];
+      expect(path).toBeDefined();
+      expect(preloads).not.toContain(path);
+      const res = await fetch(`${base}${path}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("javascript");
+      expect(res.headers.get("cache-control")).toContain("immutable");
+    }
+    for (const path of preloads) expect((await fetch(`${base}${path}`)).status).toBe(200);
+  });
+
   test("serves the PDF library, worker and decoding resources from its own origin", async () => {
     const [html, library, worker, wasm, denied] = await Promise.all(
       [

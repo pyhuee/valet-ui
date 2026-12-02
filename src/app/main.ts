@@ -53,7 +53,6 @@ import { syncCustom } from "./themes";
 import { renderAuth } from "./views/auth";
 import { createChat, type ChatHandle } from "./views/chat";
 import { createFileViewer, type FileViewer } from "./views/file-viewer";
-import { openSettings } from "./views/settings";
 import { refreshTimes, renderSidebar, type SidebarProps } from "./views/sidebar";
 import { CoreSocket } from "./ws";
 
@@ -480,25 +479,31 @@ function sidebarProps(
     onCollapse: toggleNav,
     onSettings: () => {
       closeNav();
-      openSettings({
-        listCore: () => api.listCoreSettings(),
-        listContributions: api.listContributions,
-        getCore: api.getCoreSettings,
-        patchCore: api.patchCoreSettings,
-        listProjects: async () => (await api.listProjects()).map((p) => ({ id: p.id, name: p.name })),
-        options: api.sourceOptions,
-        view: api.sourceView,
-        action: api.runAction,
-        saveRuntime: api.saveRuntime,
-        refreshRuntime: api.getContribution,
-        listSecrets: api.listSecrets,
-        putSecret: api.putSecret,
-        listCatalog: async () => {
-          app.providers = await api.listModels();
-          scheduleRender();
-          return app.providers;
-        },
-      });
+      const chat = app.chat;
+      void import("./views/settings")
+        .then(({ openSettings }) => {
+          if (app.chat !== chat || !transportActive) return;
+          openSettings({
+            listCore: () => api.listCoreSettings(),
+            listContributions: api.listContributions,
+            getCore: api.getCoreSettings,
+            patchCore: api.patchCoreSettings,
+            listProjects: async () => (await api.listProjects()).map((p) => ({ id: p.id, name: p.name })),
+            options: api.sourceOptions,
+            view: api.sourceView,
+            action: api.runAction,
+            saveRuntime: api.saveRuntime,
+            refreshRuntime: api.getContribution,
+            listSecrets: api.listSecrets,
+            putSecret: api.putSecret,
+            listCatalog: async () => {
+              app.providers = await api.listModels();
+              scheduleRender();
+              return app.providers;
+            },
+          });
+        })
+        .catch(() => toast("Couldn't open settings. Try reloading the page."));
     },
   };
 }
@@ -1274,7 +1279,7 @@ async function logout(): Promise<void> {
   showLogin();
 }
 
-async function startApp(): Promise<void> {
+async function startApp(projects?: Project[]): Promise<void> {
   app.view = null;
   draftModel = undefined;
   app.sessions = [];
@@ -1438,9 +1443,8 @@ async function startApp(): Promise<void> {
   transportActive = true;
   syncTransport();
 
-  app.projects = await api.listProjects();
+  app.projects = projects ?? (await api.listProjects());
   app.chat.setConnection(true);
-  app.providers = await api.listModels().catch(() => []);
   app.chat.setProjects(app.projects);
   loadPartTypes();
   const remembered = (() => {
@@ -1451,10 +1455,12 @@ async function startApp(): Promise<void> {
     }
   })();
   app.projectId = app.projects.find((p) => p.id === remembered)?.id ?? app.projects[0]?.id ?? null;
-  await loadSessions();
+  const [providers] = await Promise.all([models, loadSessions()]);
+  app.providers = providers;
   const target = pickSession(true);
   if (target !== undefined) await openSession(target.id);
   else scheduleRender();
+  const models = api.listModels().catch(() => []);
 }
 
 api.hooks.onUnauthorized = showLogin;
@@ -1483,7 +1489,7 @@ async function boot(): Promise<void> {
 
   // A still-valid cookie skips the login screen entirely.
   try {
-    await api.listProjects();
+    projects = await api.listProjects();
   } catch (e) {
     if (e instanceof api.ApiError && e.status === 401) {
       renderAuth(root, status ?? { needsSetup: false, authenticated: false }, async ({ password }) => {
@@ -1495,7 +1501,8 @@ async function boot(): Promise<void> {
     }
     return;
   }
-  await startApp().catch(() => fatal("Couldn't load valet. Try reloading the page."));
+  let projects: Project[];
+  await startApp(projects).catch(() => fatal("Couldn't load valet. Try reloading the page."));
 }
 
 void boot();

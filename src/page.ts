@@ -1903,13 +1903,15 @@ button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accen
 
 export const bootScript = themeBootScript;
 
-export function indexHtml(): string {
+export function indexHtml(preload: string[] = []): string {
+  const links = preload.map((path) => `<link rel="modulepreload" href="${path}">`).join("\n");
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>valet</title>
+${links}
 <style>${CSS}</style>
 <script>${bootScript}</script>
 </head>

@@ -1,4 +1,4 @@
-import RFB from "@novnc/novnc";
+import type RFB from "@novnc/novnc";
 import { vncPath, type VncRef } from "../vnc";
 import { el } from "./dom";
 
@@ -30,26 +30,28 @@ export function createVncView(ref: VncRef, onState: (state: StreamState) => void
   const scheme = window.location.protocol === "https:" ? "wss" : "ws";
   const url = `${scheme}://${window.location.host}${vncPath(ref)}`;
 
-  try {
-    rfb = new RFB(target, url, { shared: true });
-    rfb.viewOnly = true;
-    rfb.focusOnClick = false;
-    rfb.scaleViewport = true;
-    rfb.clipViewport = false;
-    rfb.resizeSession = false;
-    rfb.addEventListener("connect", () => state("connected", "Connected"));
-    rfb.addEventListener("securityfailure", (ev) => {
-      if (!closed) state("failed", ev.detail?.reason ?? "VNC security negotiation failed");
-    });
-    rfb.addEventListener("disconnect", (ev) => {
+  void import("@novnc/novnc")
+    .then(({ default: Client }) => {
       if (closed) return;
-      if (ev.detail?.clean === true) state("disconnected", "Stream disconnected");
-      else state("failed", "Stream unavailable — nobody home");
+      rfb = new Client(target, url, { shared: true });
+      rfb.viewOnly = true;
+      rfb.focusOnClick = false;
+      rfb.scaleViewport = true;
+      rfb.clipViewport = false;
+      rfb.resizeSession = false;
+      rfb.addEventListener("connect", () => state("connected", "Connected"));
+      rfb.addEventListener("securityfailure", (ev) => {
+        if (!closed) state("failed", ev.detail?.reason ?? "VNC security negotiation failed");
+      });
+      rfb.addEventListener("disconnect", (ev) => {
+        if (closed) return;
+        if (ev.detail?.clean === true) state("disconnected", "Stream disconnected");
+        else state("failed", "Stream unavailable — nobody home");
+      });
+    })
+    .catch((error: unknown) => {
+      if (!closed) state("failed", error instanceof Error ? error.message : "Couldn't start the stream");
     });
-    state("connecting", "Connecting…");
-  } catch (error) {
-    state("failed", error instanceof Error ? error.message : "Couldn't start the stream");
-  }
 
   return {
     node,

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { BUNDLED_FONTS } from "./app/bundled-fonts";
 import { ANTHROPIC_FONT_SOURCE } from "./app/theme-css/absolutely";
 import { AERO_WALLPAPER } from "./app/theme-css/frutiger-aero";
-import { asset, serveAsset } from "./compress";
+import { type Asset, asset, serveAsset } from "./compress";
 import { PDF_ASSET_ROOT } from "./file-types";
 import { type ChunkConfig, chunkConfig } from "./paging";
 import { indexHtml, bootScript } from "./page";
@@ -88,12 +88,23 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
     entrypoints: [entrypoint],
     target: "browser",
     minify: true,
+    splitting: true,
+    metafile: true,
+    naming: { entry: "app.js", chunk: "assets/[name]-[hash].[ext]" },
   });
   if (!build.success) {
     throw new Error(`valet-ui bundle failed: ${build.logs.map((l) => l.message).join("; ")}`);
   }
-  const bundle = await build.outputs[0]?.text();
-  if (bundle === undefined) throw new Error("valet-ui bundle produced no output");
+  const scripts = new Map<string, Asset>();
+  await Promise.all(
+    build.outputs.map(async (output) => {
+      scripts.set(
+        output.path.replace(/^\./, ""),
+        asset("text/javascript; charset=utf-8", await output.text()),
+      );
+    }),
+  );
+  if (!scripts.has("/app.js")) throw new Error("valet-ui bundle produced no entrypoint");
 
   const fonts = new Map<string, ArrayBuffer>();
   for (const f of BUNDLED_FONTS)
@@ -101,9 +112,12 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
       `/fonts/${f.id}.woff2`,
       await Bun.file(join(import.meta.dir, "app", "fonts", `${f.id}.woff2`)).arrayBuffer(),
     );
-  const htmlAsset = asset("text/html; charset=utf-8", indexHtml());
+  const preload = build.metafile?.outputs["./app.js"]?.imports
+    .filter(({ kind }) => kind === "import-statement")
+    .map(({ path }) => path.replace(/^\./, ""))
+    .filter((path) => scripts.has(path));
+  const htmlAsset = asset("text/html; charset=utf-8", indexHtml(preload));
   const headers = { "content-security-policy": csp() };
-  const bundleAsset = asset("text/javascript; charset=utf-8", bundle);
   const servePdfAsset = pdfAssets();
 
   const authorizeStream = async (req: Request): Promise<boolean> => {
@@ -146,7 +160,16 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
         return pageResponse(req, coreUrl, chunk);
       }
       if (path === "/") return serveAsset(req, htmlAsset, headers);
-      if (path === "/app.js") return serveAsset(req, bundleAsset, headers);
+      const script = scripts.get(path);
+      if (script !== undefined) {
+        return serveAsset(
+          req,
+          script,
+          path === "/app.js"
+            ? headers
+            : { ...headers, "cache-control": "public, max-age=31536000, immutable" },
+        );
+      }
       if (path.startsWith(PDF_ASSET_ROOT)) {
         const resource = await servePdfAsset(req, path.slice(PDF_ASSET_ROOT.length));
         if (resource !== undefined) return resource;
