@@ -36,12 +36,14 @@ export function answerLabel(
 export function interactionOutcomes(view: SessionView): Map<string, InteractionOutcome> {
   const requests = new Map<string, { request: InteractionRequest; runId: string | null }>();
   const responses = new Map<string, InteractionResponse>();
+  const expired = new Set<string>();
   for (const cm of view.messages) {
     for (const p of cm.parts) {
       const d = p.data;
       if (d.type === "interaction-request")
         requests.set(d.interactionId, { request: d.request, runId: cm.message.runId });
       else if (d.type === "interaction-response") responses.set(d.interactionId, d.response);
+      else if (d.type === "interaction-expired") expired.add(d.interactionId);
     }
   }
   const pending = new Set(view.interactions.map((i) => i.id));
@@ -50,7 +52,7 @@ export function interactionOutcomes(view: SessionView): Map<string, InteractionO
     const response = responses.get(id);
     if (response !== undefined)
       out.set(id, { state: "answered", ...answerLabel(request, response), response });
-    else if (pending.has(id) || (runId !== null && runId === view.activeRunId))
+    else if (!expired.has(id) && (pending.has(id) || (runId !== null && runId === view.activeRunId)))
       out.set(id, { state: "waiting" });
     else out.set(id, { state: "expired" });
   }

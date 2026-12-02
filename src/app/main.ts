@@ -325,7 +325,12 @@ function syncAttention(id: string): void {
 
 function noteInteraction(id: string, part: Part): void {
   const data = part.data;
-  if (data.type !== "interaction-request" && data.type !== "interaction-response") return;
+  if (
+    data.type !== "interaction-request" &&
+    data.type !== "interaction-response" &&
+    data.type !== "interaction-expired"
+  )
+    return;
   let pending = pendingInteractions.get(id);
   if (pending === undefined) {
     pending = new Map<string, boolean>();
@@ -337,11 +342,14 @@ function noteInteraction(id: string, part: Part): void {
 }
 
 const isInteractionPart = (part: Part): boolean =>
-  part.data.type === "interaction-request" || part.data.type === "interaction-response";
+  part.data.type === "interaction-request" ||
+  part.data.type === "interaction-response" ||
+  part.data.type === "interaction-expired";
 
 /** An answer in the timeline takes its request out of the composer straight away. */
 function noteAnswer(view: SessionView, part: Part): void {
-  if (part.data.type === "interaction-response") dropInteraction(view, part.data.interactionId);
+  if (part.data.type === "interaction-response" || part.data.type === "interaction-expired")
+    dropInteraction(view, part.data.interactionId);
 }
 
 function setPendingInteractions(
@@ -948,7 +956,7 @@ async function moveTo(id: string, projectId: string): Promise<void> {
     scheduleRender();
     return;
   }
-  // The move gave the chat a new id in the other project; follow it there.
+  // Follow the moved chat to its new project.
   app.view = null;
   try {
     localStorage.setItem(sessionKey(projectId), moved.id);
@@ -1037,6 +1045,18 @@ function onEvent(topic: string, name: string, data: unknown): void {
       app.sessions = upsertSession(app.sessions, payload.session);
       if (name === "session.create") syncTopics();
       if (app.view?.session.id === payload.session.id) app.view.session = payload.session;
+    } else if (name === "session.move") {
+      const { sessions = [] } = data as { sessions?: Session[] };
+      for (const session of sessions) {
+        if (session.projectId === app.projectId) {
+          app.sessions = upsertSession(app.sessions, session);
+          if (app.view?.session.id === session.id) app.view.session = session;
+        } else {
+          app.sessions = app.sessions.filter((entry) => entry.id !== session.id);
+          if (app.view?.session.id === session.id) app.view = null;
+        }
+      }
+      syncTopics();
     } else if (name === "session.delete") {
       void pages.drop(payload.session.id);
       app.sessions = orphanChildren(

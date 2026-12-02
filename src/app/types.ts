@@ -123,6 +123,7 @@ export type PartData =
   | { type: "file"; blobId: string; name: string; mime: string }
   | { type: "notice"; level: "info" | "warn" | "error"; text: string }
   | { type: "interaction-request"; interactionId: string; request: InteractionRequest }
+  | { type: "interaction-expired"; interactionId: string }
   | {
       type: "interaction-response";
       interactionId: string;
