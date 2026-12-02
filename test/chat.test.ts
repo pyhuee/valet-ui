@@ -2278,6 +2278,66 @@ describe("interaction dock", () => {
     });
   });
 
+  test("an input request renders array item choices as independently selectable pills", async () => {
+    await withDom(async (root, chat, calls) => {
+      chat.update(
+        waiting(
+          interaction({
+            kind: "input",
+            inputSchema: {
+              type: "object",
+              required: ["q0", "q1"],
+              properties: {
+                q0: { type: "string", title: "Toolchain", oneOf: [{ const: "Local install" }] },
+                q1: {
+                  type: "array",
+                  title: "Scope",
+                  minItems: 1,
+                  maxItems: 2,
+                  items: {
+                    anyOf: [
+                      { const: "Graceful shutdown" },
+                      { const: "Unify DB test env var" },
+                      { const: "Minor consistency fixes" },
+                    ],
+                  },
+                },
+              },
+            },
+          }),
+        ),
+        [],
+      );
+      const form = findByClass(root, "dock-form") as FakeEl;
+      expect(findTag(form, "textarea")).toBeUndefined();
+      const [toolchain, scope] = form.querySelectorAll(".dock-pills");
+      if (!toolchain || !scope) throw Error("Missing question choices");
+      (toolchain.children[0] as FakeEl).click();
+      button(root, "Submit").click();
+      expect(text(findByClass(root, "send-error"))).toBe("Choose at least 1 for Scope");
+      const [shutdown, db, consistency] = scope.children as FakeEl[];
+      shutdown?.click();
+      db?.click();
+      consistency?.click();
+      button(root, "Submit").click();
+      expect(text(findByClass(root, "send-error"))).toBe("Choose at most 2 for Scope");
+      expect(calls.responses).toEqual([]);
+      consistency?.click();
+      expect(consistency?.attrs.get("aria-pressed")).toBe("false");
+      button(root, "Submit").click();
+      await settle();
+      expect(calls.responses).toEqual([
+        [
+          "ix_1",
+          {
+            type: "values",
+            values: { q0: "Local install", q1: ["Graceful shutdown", "Unify DB test env var"] },
+          },
+        ],
+      ]);
+    });
+  });
+
   test("several waiting requests are stepped through, oldest first", async () => {
     await withDom((root, chat) => {
       chat.update(
