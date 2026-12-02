@@ -50,6 +50,8 @@ interface Delim {
 }
 type Item = Inline | Delim;
 
+// Text without inline syntax can bypass the character-by-character parser entirely.
+const INLINE_SYNTAX = /[\\\n&`[*_~<@]|https?:\/\/|vnc:\/\/|www\./i;
 const MAX_DEST = 4096;
 const MAX_TITLE = 1000;
 const MAX_PAREN_DEPTH = 32;
@@ -367,7 +369,10 @@ const streamNode = (ref: VncRef, auto: boolean, children: Inline[]): Inline => (
 
 /** `noLinks` is set inside link text so links never nest. */
 export function parseInline(s: string, ctx: MdContext, noLinks = false, depth = 0): Inline[] {
-  if (depth > MAX_DEPTH) return s === "" ? [] : [{ type: "text", text: s }];
+  if (s === "") return [];
+  if (depth > MAX_DEPTH || (!INLINE_SYNTAX.test(s) && !(ctx.emojiShortcodes && s.includes(":")))) {
+    return [{ type: "text", text: s }];
+  }
   const items: Item[] = [];
   let buf: string[] = [];
   const flush = (): void => {
@@ -518,23 +523,27 @@ export function parseInline(s: string, ctx: MdContext, noLinks = false, depth = 
       }
     }
 
-    if (!noLinks && !isWord(s[i - 1])) {
+    const web = c === "h" || c === "H";
+    const streamStart = c === "v" || c === "V";
+    const www = c === "w" || c === "W";
+    const email = hasAt && /[A-Za-z0-9]/.test(c);
+    if (!noLinks && (web || streamStart || www || email) && !isWord(s[i - 1])) {
       let url: string | null = null;
       let href = "";
-      if (c === "h" || c === "H") {
+      if (web) {
         const m = sticky(URL_RE, s, i);
         if (m !== null) href = url = trimUrl(m[0]);
-      } else if (c === "v" || c === "V") {
+      } else if (streamStart) {
         const m = sticky(VNC_URL_RE, s, i);
         if (m !== null) href = url = trimUrl(m[0]);
-      } else if (c === "w" || c === "W") {
+      } else if (www) {
         const m = sticky(WWW_RE, s, i);
         if (m !== null) {
           url = trimUrl(m[0]);
           href = `https://${url}`;
         }
       }
-      if (url === null && hasAt && /[A-Za-z0-9]/.test(c) && !/[._+-]/.test(s[i - 1] ?? " ")) {
+      if (url === null && email && !/[._+-]/.test(s[i - 1] ?? " ")) {
         const m = sticky(EMAIL_RE, s, i);
         if (m !== null) {
           url = m[0];

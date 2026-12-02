@@ -47,8 +47,11 @@ function fenceOpen(line: string): Fence | null {
 }
 
 function fenceCloses(line: string, f: Fence): boolean {
-  const t = line.trim();
-  return /^ {0,3}\S/.test(line) && t.length >= f.len && [...t].every((x) => x === f.ch);
+  const start = line.search(/[^ ]/);
+  if (start < 0 || start > 3 || line[start] !== f.ch) return false;
+  let end = start + 1;
+  while (line[end] === f.ch) end++;
+  return end - start >= f.len && line.slice(end).trim() === "";
 }
 
 const indentOf = (l: string): number => l.length - l.trimStart().length;
