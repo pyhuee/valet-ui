@@ -25,14 +25,15 @@ export interface Session {
   lastResponseAt: number | null;
 }
 
+export interface ModelRef {
+  provider: string;
+  model: string;
+  effort?: string;
+  fast?: boolean;
+}
+
 export interface SessionSettings {
-  model?: {
-    provider: string;
-    model: string;
-    effort?: string;
-    fast?: boolean;
-    fallbacks?: { provider: string; model: string; effort?: string; fast?: boolean }[];
-  };
+  model?: ModelRef & { fallbacks?: ModelRef[] };
   [key: string]: unknown;
 }
 

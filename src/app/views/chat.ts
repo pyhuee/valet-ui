@@ -17,7 +17,8 @@ import {
 } from "../interactions";
 import { morphButtons } from "../button-morph";
 import { enter, focusDuration, glide, reshape, streamIn } from "../motion";
-import { groupModels, type ModelFamily, pickEffort } from "../models";
+import { groupModels, type ModelFamily, modelSelection, pickEffort } from "../models";
+import { uiPreferences } from "../preferences";
 import type { SessionView } from "../state";
 import {
   bindSubs,
@@ -32,6 +33,7 @@ import type {
   ChatMessage,
   Interaction,
   InteractionResponse,
+  ModelRef,
   Part,
   PartData,
   PartInput,
@@ -39,6 +41,7 @@ import type {
   Project,
   ProviderModels,
 } from "../types";
+import { workedLabel, workingParts } from "../working";
 import { createFileDrop } from "../file-drop";
 import { createAttachments, filePart } from "./attachments";
 import { emojiSuggestions } from "./emoji-suggestions";
@@ -54,13 +57,6 @@ import {
   saveBlob,
 } from "./media";
 
-export interface ModelSel {
-  provider: string;
-  model: string;
-  effort?: string;
-  fast?: boolean;
-}
-
 export interface ChatCallbacks {
   /** Resolves true when the POST succeeded; the draft is kept on failure. */
   onSend(parts: PartInput[], clientMessageId: string): Promise<boolean>;
@@ -68,7 +64,7 @@ export interface ChatCallbacks {
   onStop(): void;
   /** Answers a waiting permission request or question; resolves true when the agent took the answer. */
   onRespond(interactionId: string, response: InteractionResponse): Promise<boolean>;
-  onModel(sel: ModelSel): void;
+  onModel(sel: ModelRef): void;
   onRename(): void;
   onDelete(): void;
   /** Fork the open session; `messageId` forks from that message, otherwise from the latest. */
@@ -95,7 +91,7 @@ export interface ChatHandle {
     view: SessionView | null,
     providers: ProviderModels[],
     titleSuffix?: number,
-    draft?: ModelSel,
+    draft?: ModelRef,
     links?: SessionLinks,
   ): void;
   setConnection(open: boolean): void;
@@ -137,7 +133,11 @@ function fmtDuration(ms: number): string {
 const elapsed = (createdAt: number): string => fmtDuration(Date.now() - createdAt);
 
 const messageTime = (at: number): string =>
-  new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  new Date(at).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: uiPreferences().timeFormat === "24h" ? "h23" : "h12",
+  });
 
 /** A step only shows its time once it has run for more than a second. */
 const TIMER_MIN_MS = 1000;
@@ -214,6 +214,7 @@ interface PartUi {
   /** part id -> the subagents its call started. */
   subs: Map<string, SubRow[]>;
   openState: Map<string, boolean>;
+  workOpen: Set<string>;
   showAll: Map<string, boolean>;
   bodyStick: Map<string, boolean>;
   partTypes: Map<string, PartType>;
@@ -588,7 +589,8 @@ function messageSig(
   const err = cm.message.runId === null ? "" : (view.runErrors.get(cm.message.runId) ?? "");
   const types = cm.parts.some((p) => p.data.type === "custom") ? typesRev : "";
   const currentRun = view.activeRunId !== null && cm.message.runId === view.activeRunId;
-  return `${cm.message.status}|${cm.message.updatedAt}|${currentRun}|${err}|${types}|${parts.join(",")}`;
+  const { timeFormat, hideWork } = uiPreferences();
+  return `${timeFormat}|${hideWork}|${cm.message.status}|${cm.message.updatedAt}|${currentRun}|${err}|${types}|${parts.join(",")}`;
 }
 
 /** Renders a message as one or more flow elements: non-error notice parts
@@ -628,8 +630,32 @@ function renderMessage(cm: ChatMessage, ui: PartUi, view: SessionView, anim: str
     if (run.length > 0) currentBubble().append(imageFigures(run));
     run = [];
   };
+  const work = uiPreferences().hideWork ? workingParts(cm) : [];
+  const workIds = new Set(work.map((p) => p.id));
+  let workBody: HTMLElement | null = null;
   for (const part of cm.parts) {
     const d = part.data;
+    if (workIds.has(part.id)) {
+      flushRun();
+      if (workBody === null) {
+        const details = el("details", { class: "working", "data-work-id": cm.message.id });
+        details.open = ui.workOpen.has(cm.message.id);
+        workBody = el("div", { class: "working-body" });
+        details.append(
+          el(
+            "summary",
+            {},
+            el("span", { text: cm.message.status === "streaming" ? "Working…" : workedLabel(work) }),
+            icon("chevronRight"),
+          ),
+          workBody,
+        );
+        currentBubble().append(details);
+      }
+      const node = renderPart(part, ui);
+      if (node !== null) workBody.append(node);
+      continue;
+    }
     if (isImage(d)) {
       if (!user) run.push(d);
       continue;
@@ -733,22 +759,11 @@ function contextWindow(view: SessionView, providers: ProviderModels[]): number |
   return view.contextWindow ?? undefined;
 }
 
-function selOf(f: ModelFamily, prev?: ModelSel): ModelSel {
-  const effort = pickEffort(f, prev?.effort);
-  const fast = f.fast ? prev?.fast : undefined;
-  return {
-    provider: f.provider,
-    model: f.key,
-    ...(effort === undefined ? {} : { effort }),
-    ...(fast === undefined ? {} : { fast }),
-  };
-}
-
 /** The landing page's model: the user's pick, else the first provider's first family. */
-function draftPick(draft: ModelSel | undefined, providers: ProviderModels[]): ModelSel | undefined {
+function draftPick(draft: ModelRef | undefined, providers: ProviderModels[]): ModelRef | undefined {
   if (draft !== undefined) return draft;
   const first = groupModels(providers)[0];
-  return first === undefined ? undefined : selOf(first);
+  return first === undefined ? undefined : modelSelection(first);
 }
 
 function popIcon(name: IconName): HTMLElement {
@@ -836,6 +851,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   let current: SessionView | null = null;
   let sessionId: string | null = null;
   const openState = new Map<string, boolean>();
+  const workOpen = new Set<string>();
   const showAll = new Map<string, boolean>();
   const bodyStick = new Map<string, boolean>();
   const partTypes = new Map<string, PartType>();
@@ -886,7 +902,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
           selected: f === activeFamily,
           onSelect: () =>
             cb.onModel(
-              selOf(f, {
+              modelSelection(f, {
                 provider: f.provider,
                 model: f.key,
                 ...(activeEffort === null ? {} : { effort: activeEffort }),
@@ -1047,7 +1063,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     if (emojiMenu.keydown(ev)) return;
     if (ev.key !== "Enter" || ev.isComposing) return;
     // Touch keyboards: Enter inserts a newline; the Send button sends.
-    if (window.matchMedia("(pointer: coarse)").matches) return;
+    if (!uiPreferences().enterToSend || window.matchMedia("(pointer: coarse)").matches) return;
     if (!ev.shiftKey) {
       ev.preventDefault();
       doSend();
@@ -1123,6 +1139,13 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     }
   });
   messages.addEventListener("click", (ev) => {
+    const summary = (ev.target as Element | null)?.closest(".working > summary");
+    const work = summary?.parentElement as HTMLDetailsElement | undefined;
+    if (work != null && work.dataset.workId !== undefined) {
+      if (work.open) workOpen.delete(work.dataset.workId);
+      else workOpen.add(work.dataset.workId);
+      return;
+    }
     if (fileClick(ev) || streamClick(ev)) return;
     const open = (ev.target as Element | null)?.closest<HTMLElement>(".sub-row")?.dataset.openSession;
     if (open !== undefined) {
@@ -1386,6 +1409,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     const ui: PartUi = {
       subs: bound,
       openState,
+      workOpen,
       showAll,
       bodyStick,
       partTypes,
@@ -1486,7 +1510,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     }
   }
 
-  function rebuildModels(selected: ModelSel | undefined, providers: ProviderModels[]): void {
+  function rebuildModels(selected: ModelRef | undefined, providers: ProviderModels[]): void {
     families = groupModels(providers);
     let sel =
       selected === undefined
@@ -1584,6 +1608,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
           syncSend();
         }
         openState.clear();
+        workOpen.clear();
         showAll.clear();
         bodyStick.clear();
         cache.clear();
@@ -1655,6 +1680,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
       released = [];
     },
     setConnection(open) {
+      if (connOpen === open) return;
       connOpen = open;
       connLine.style.display = open ? "none" : "";
       if (open) setSendError(null);

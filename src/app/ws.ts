@@ -52,7 +52,7 @@ export class CoreSocket {
   }
 
   get open(): boolean {
-    return this.#ws?.readyState === WebSocket.OPEN;
+    return this.#ws !== undefined && this.#ws.readyState === WebSocket.OPEN;
   }
 
   isLive(): boolean {
@@ -66,16 +66,19 @@ export class CoreSocket {
     this.#clearPing();
     this.#clearRetry();
     this.#dropSocket();
+    this.#seqs.clear();
+    this.#backoff = 500;
   }
 
   /** Diff-subscribe: subs new topics (with `since` when known), unsubs removed. */
   setTopics(topics: string[]): void {
     const next = new Set(topics);
     const removed = [...this.#wanted].filter((t) => !next.has(t));
+    const added = [...next].filter((t) => !this.#wanted.has(t));
     this.#wanted.clear();
     for (const t of next) this.#wanted.add(t);
     if (removed.length > 0) this.#send({ type: "unsub", topics: removed });
-    this.#subscribe([...next]);
+    this.#subscribe(added);
   }
 
   readonly #offline = (): void => {
@@ -97,7 +100,13 @@ export class CoreSocket {
   };
 
   #connect(): void {
-    const ws = new WebSocket(this.#url);
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(this.#url);
+    } catch {
+      this.#retrySoon();
+      return;
+    }
     this.#ws = ws;
     // A dead link leaves the socket in CONNECTING until the browser's TCP
     // timeout (~2min); bound it ourselves so the retry path kicks in sooner.
@@ -189,7 +198,8 @@ export class CoreSocket {
   }
 
   #send(frame: ClientFrame): void {
-    if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(frame));
+    if (this.#ws !== undefined && this.#ws.readyState === WebSocket.OPEN)
+      this.#ws.send(JSON.stringify(frame));
   }
 
   #onFrame(raw: string): void {

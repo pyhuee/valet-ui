@@ -1,4 +1,5 @@
-import { compressResponse } from "./compress";
+import { compressResponse, compressSessionResponse } from "./compress";
+import { SESSION_COMPRESSION } from "./session-transfer";
 
 /** Relays the browser's control-plane traffic to core, so only this plugin's port needs to be reachable. */
 
@@ -10,7 +11,7 @@ const HOP_BY_HOP = [
   "content-length",
   "content-encoding",
 ];
-const DROP_REQUEST = ["host", "origin", "referer", "accept-encoding", ...HOP_BY_HOP];
+const DROP_REQUEST = ["host", "origin", "referer", "accept-encoding", SESSION_COMPRESSION, ...HOP_BY_HOP];
 
 type BunWebSocket = new (url: string, opts: { headers: Record<string, string> }) => WebSocket;
 
@@ -49,7 +50,8 @@ export async function proxyRequest(req: Request, coreUrl: string): Promise<Respo
     const headers = new Headers(upstream.headers);
     for (const name of HOP_BY_HOP) headers.delete(name);
     const res = new Response(upstream.body, { status: upstream.status, headers });
-    return await compressResponse(req, res);
+    const sessionMessages = /^\/api\/core\/sessions\/[^/]+\/messages\/?$/.test(url.pathname);
+    return await (sessionMessages ? compressSessionResponse(req, res) : compressResponse(req, res));
   } catch {
     return Response.json({ error: "Server unreachable" }, { status: 502 });
   }

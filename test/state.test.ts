@@ -552,6 +552,15 @@ describe("session state", () => {
     expect(view.activeRunId).toBeNull();
   });
 
+  test("polling clears an active run that ended between requests", () => {
+    const view = newSessionView(session(), []);
+    applySessionState(view, { ...state, activeRunId: "run_1", usage: { contextTokens: 5 } }, true);
+    expect(view.activeRunId).toBe("run_1");
+    view.runStatus = "working";
+    applySessionState(view, { ...state, pendingInputs: [], usage: { contextTokens: 900 } }, true);
+    expect([view.activeRunId, view.runStatus, view.queued, view.contextTokens]).toEqual([null, null, 0, 900]);
+  });
+
   test("adopts the active run when the view has none, but never replaces one it has", () => {
     const view = newSessionView(session(), []);
     applySessionState(view, { ...state, activeRunId: "run_1" });

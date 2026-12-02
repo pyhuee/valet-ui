@@ -4,7 +4,9 @@ import * as api from "./api";
 import { createPageLoader, type Loaded } from "./chat-pages";
 import { el, leave } from "./dom";
 import { focusDuration, focusEasing, glide, reducedMotion } from "./motion";
+import { availableModel } from "./models";
 import { defaultStore } from "./page-cache";
+import { preferencesChanged, uiPreferences } from "./preferences";
 import {
   applyDelta,
   applyMessageComplete,
@@ -35,11 +37,21 @@ import {
   topLevel,
   upsertSession,
 } from "./state";
-import type { Message, MessageDelta, Part, Project, ProviderModels, Run, RunStatus, Session } from "./types";
+import type {
+  Message,
+  MessageDelta,
+  ModelRef,
+  Part,
+  Project,
+  ProviderModels,
+  Run,
+  RunStatus,
+  Session,
+} from "./types";
 import { pulseThemeEffect } from "./theme-effects";
 import { syncCustom } from "./themes";
 import { renderAuth } from "./views/auth";
-import { createChat, type ChatHandle, type ModelSel } from "./views/chat";
+import { createChat, type ChatHandle } from "./views/chat";
 import { createFileViewer, type FileViewer } from "./views/file-viewer";
 import { openSettings } from "./views/settings";
 import { refreshTimes, renderSidebar, type SidebarProps } from "./views/sidebar";
@@ -481,7 +493,11 @@ function sidebarProps(
         refreshRuntime: api.getContribution,
         listSecrets: api.listSecrets,
         putSecret: api.putSecret,
-        listCatalog: api.listModels,
+        listCatalog: async () => {
+          app.providers = await api.listModels();
+          scheduleRender();
+          return app.providers;
+        },
       });
     },
   };
@@ -523,7 +539,13 @@ function scheduleRender(): void {
               indicator: indicators.get(session.id) ?? ("done" as const),
             })),
           };
-    app.chat?.update(app.view, app.providers, suffix, draftModel, links);
+    app.chat?.update(
+      app.view,
+      app.providers,
+      suffix,
+      open === undefined ? selectedDraftModel() : undefined,
+      links,
+    );
     viewer?.setSession(app.view?.session.id ?? null);
   });
 }
@@ -541,20 +563,19 @@ function refetchMessagesSoon(): void {
     refetchTimer = undefined;
     const view = app.view;
     if (view === null || view.loading) return;
-    if (view.paging !== null) {
-      refreshTail(view).catch(() => {});
-      return;
-    }
-    api
-      .listMessages(view.session.id)
-      .then((messages) => {
-        if (app.view?.session.id === view.session.id) {
-          replaceMessages(view, messages);
-          scheduleRender();
-        }
-      })
-      .catch(() => {});
+    void refreshMessages(view, () => app.view === view).catch(() => {});
   }, 120);
+}
+
+async function refreshMessages(view: SessionView, current: () => boolean): Promise<void> {
+  if (view.paging !== null) {
+    await refreshTail(view, current);
+  } else {
+    const messages = await api.listMessages(view.session.id);
+    if (!current()) return;
+    replaceMessages(view, messages);
+    scheduleRender();
+  }
 }
 
 let stateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -578,8 +599,11 @@ function refreshStateSoon(): void {
 }
 
 async function loadSessions(): Promise<void> {
-  if (app.projectId === null) return;
-  app.sessions = sortSessions(await api.listSessions(app.projectId));
+  const project = app.projectId;
+  if (project === null) return;
+  const sessions = await api.listSessions(project);
+  if (app.projectId !== project) return;
+  app.sessions = sortSessions(sessions);
   syncTopics();
   for (const session of app.sessions.filter((s) => s.status === "running")) {
     api
@@ -707,18 +731,18 @@ async function loadOlder(): Promise<void> {
 }
 
 /** Re-reads the newest page (a 304 when nothing changed) and any pages the chat grew past since it loaded. */
-async function refreshTail(view: SessionView): Promise<void> {
+async function refreshTail(view: SessionView, current: () => boolean): Promise<void> {
   const id = view.session.id;
   const fresh = await pages.load(id, "tail");
   const paging = view.paging;
-  if (app.view !== view || paging === null) return;
+  if (!current() || paging === null) return;
   if (fresh.page - paging.tail > MAX_PAGE_GAP) {
     view.messages = [];
     view.paging = pagingFor(fresh.page);
   } else {
     for (let p = paging.tail; p < fresh.page; p++) {
       const loaded = await pages.load(id, p);
-      if (app.view !== view) return;
+      if (!current()) return;
       replaceMessages(view, loaded.messages);
     }
     paging.tail = Math.max(paging.tail, fresh.page);
@@ -736,6 +760,7 @@ async function openSession(id: string): Promise<void> {
   const session = app.sessions.find((s) => s.id === id);
   if (session === undefined) return;
   const seq = ++openSeq;
+  draftModel = undefined;
   opening.begin(id);
   // Move to the target chat right away; re-opening the chat already shown keeps its messages.
   if (app.view?.session.id !== id) app.view = newSessionView(session, [], true);
@@ -807,6 +832,8 @@ async function refreshProjects(select: string | null): Promise<void> {
 
 async function switchProject(id: string): Promise<void> {
   if (id === app.projectId) return;
+  openSeq++;
+  draftModel = undefined;
   app.projectId = id;
   app.view = null;
   try {
@@ -822,33 +849,51 @@ async function switchProject(id: string): Promise<void> {
 
 /** New session is a blank landing; the session is created on the first send. */
 function newSession(): void {
+  openSeq++;
+  draftModel = undefined;
   app.view = null;
   history.replaceState(null, "", location.pathname + location.search);
   scheduleRender();
 }
 
 // The landing page's model pick; applied to the session when it is first created.
-let draftModel: ModelSel | undefined;
+let draftModel: ModelRef | undefined;
 
-async function createSessionForDraft(): Promise<boolean> {
-  if (app.projectId === null) return false;
-  const session = await api.createSession(app.projectId).catch((e: unknown) => {
-    toast(e instanceof Error ? e.message : "Couldn't create session");
-    return undefined;
-  });
-  if (session === undefined) return false;
-  const pick = draftModel;
-  const configured =
-    pick === undefined
-      ? session
-      : await api.setSessionModel(session, pick).catch((e: unknown) => {
-          toast(e instanceof Error ? e.message : "Couldn't set model");
-          return session;
-        });
-  app.sessions = upsertSession(app.sessions, configured);
-  syncTopics();
-  await openSession(session.id);
-  return app.view !== null;
+function selectedDraftModel(): ModelRef | undefined {
+  return draftModel ?? availableModel(uiPreferences().defaultModel, app.providers);
+}
+
+let draftCreation: { seq: number; project: string; view: Promise<SessionView | null> } | undefined;
+
+function createSessionForDraft(): Promise<SessionView | null> {
+  const project = app.projectId;
+  if (project === null) return Promise.resolve(null);
+  const seq = openSeq;
+  if (draftCreation?.seq === seq && draftCreation.project === project) return draftCreation.view;
+  const view = api
+    .createSession(project, selectedDraftModel())
+    .then(
+      async (session) => {
+        if (app.projectId !== project || !transportActive) return null;
+        app.sessions = upsertSession(app.sessions, session);
+        syncTopics();
+        if (seq !== openSeq) {
+          scheduleRender();
+          return null;
+        }
+        await openSession(session.id);
+        return app.view?.session.id === session.id ? app.view : null;
+      },
+      (e: unknown) => {
+        toast(e instanceof Error ? e.message : "Couldn't create session");
+        return null;
+      },
+    )
+    .finally(() => {
+      if (draftCreation?.view === view) draftCreation = undefined;
+    });
+  draftCreation = { seq, project, view };
+  return view;
 }
 
 async function forkFrom(id: string, messageId?: string): Promise<void> {
@@ -993,6 +1038,7 @@ function onEvent(topic: string, name: string, data: unknown): void {
 
   if (!topic.startsWith("session:")) return;
   if (opening.push(id, { name, data })) return;
+  if (app.view?.session.id === id && name !== "message.delta" && name !== "run.status") stateRevision++;
   if (name === "message.create") {
     for (const part of (data as { parts?: Part[] }).parts ?? []) noteInteraction(id, part);
   } else if (name === "part.update") {
@@ -1080,10 +1126,7 @@ function onEvent(topic: string, name: string, data: unknown): void {
 
 function onGap(_topic: string): void {
   loadPartTypes();
-  void loadSessions().then(() => {
-    if (app.view !== null) refetchMessagesSoon();
-    scheduleRender();
-  });
+  restartUpdates();
 }
 
 function loadPartTypes(): void {
@@ -1093,8 +1136,132 @@ function loadPartTypes(): void {
   );
 }
 
+let transportActive = false;
+let socketStarted = false;
+let socketLive = false;
+let transportRevision = 0;
+let stateRevision = 0;
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
+const lastPolledRun = new WeakMap<SessionView, string>();
+
+async function refreshHttp(revision: number): Promise<void> {
+  const project = app.projectId;
+  if (project === null) return;
+  const list = app.sessions;
+  const view = app.view;
+  const liveRevision = stateRevision;
+  const current = (): boolean =>
+    transportActive && transportRevision === revision && app.projectId === project;
+  const currentView = (): boolean => current() && app.view === view;
+  const currentState = (): boolean => currentView() && stateRevision === liveRevision;
+
+  const listRefresh = api.listSessions(project).then(
+    (sessions) => {
+      if (!current()) return;
+      if (!app.socket.open) app.chat?.setConnection(true);
+      // A local mutation or a socket event arrived while the request was in flight.
+      if (app.sessions !== list) return;
+      app.sessions = sortSessions(sessions);
+      for (const session of app.sessions) {
+        if (session.status !== "running") inFlight.delete(session.id);
+        if (session.id === app.view?.session.id) continue;
+        if (session.status === "running" || attention.has(session.id)) {
+          void api
+            .getSessionState(session.id)
+            .then((state) => {
+              if (!current() || app.socket.open) return;
+              setPendingInteractions(session.id, state.pendingInteractions);
+              scheduleRender();
+            })
+            .catch(() => {});
+        }
+      }
+      if (app.view !== null) {
+        const open = sessions.find((session) => session.id === app.view?.session.id);
+        if (open !== undefined) app.view.session = open;
+        else if (app.view === view && !app.view.loading) newSession();
+      }
+      syncTopics();
+      scheduleRender();
+    },
+    () => {
+      if (current() && !app.socket.open) app.chat?.setConnection(false);
+    },
+  );
+
+  if (view === null || view.loading) {
+    await listRefresh;
+    return;
+  }
+  const stateRefresh = api.getSessionState(view.session.id).then((state) => {
+    if (!currentState()) return;
+    applySessionState(view, state, true);
+    setPendingInteractions(view.session.id, state.pendingInteractions);
+    scheduleRender();
+  });
+  const messagesRefresh = refreshMessages(view, currentView);
+  await Promise.allSettled([listRefresh, stateRefresh, messagesRefresh]);
+  if (!currentState()) return;
+
+  const latest = view.messages.findLast((cm) => cm.message.runId !== null)?.message.runId;
+  const runId = view.activeRunId ?? latest;
+  if (runId == null || (view.activeRunId === null && lastPolledRun.get(view) === runId)) return;
+  const run = await api.getRun(runId).catch(() => undefined);
+  if (run === undefined || !currentState()) return;
+  applyRunUpdate(view, run);
+  if (run.endedAt !== null) {
+    lastPolledRun.set(view, run.id);
+    setFailed(
+      run.sessionId,
+      run.status === "error" || run.status === "cancelled" || run.status === "interrupted",
+    );
+  }
+  scheduleRender();
+}
+
+function restartUpdates(): void {
+  const revision = ++transportRevision;
+  clearTimeout(pollTimer);
+  if (!transportActive) return;
+  const sync = async (): Promise<void> => {
+    try {
+      await refreshHttp(revision);
+    } catch {
+      // A failed snapshot is retried by the next poll or socket update.
+    } finally {
+      if (transportRevision === revision && !app.socket.isLive()) {
+        const busy = app.view?.activeRunId != null || (app.view?.queued ?? 0) > 0;
+        pollTimer = setTimeout(() => void sync(), busy ? 1_000 : 2_500);
+      }
+    }
+  };
+  void sync();
+}
+
+function syncTransport(): void {
+  const enabled = transportActive && uiPreferences().webSockets && typeof WebSocket !== "undefined";
+  if (socketStarted !== enabled) {
+    socketStarted = enabled;
+    if (enabled) app.socket.start();
+    else {
+      socketLive = false;
+      app.socket.close();
+    }
+  }
+  restartUpdates();
+}
+
+preferencesChanged.addEventListener("change", () => {
+  if (transportActive && socketStarted !== (uiPreferences().webSockets && typeof WebSocket !== "undefined")) {
+    syncTransport();
+  }
+  scheduleRender();
+});
+
 function showLogin(): void {
-  app.socket.close();
+  transportActive = false;
+  openSeq++;
+  syncTransport();
   void pages.clear();
   renderAuth(root, { needsSetup: false, authenticated: false }, async ({ password }) => {
     await api.login(password);
@@ -1109,6 +1276,7 @@ async function logout(): Promise<void> {
 
 async function startApp(): Promise<void> {
   app.view = null;
+  draftModel = undefined;
   app.sessions = [];
   app.projects = [];
   app.providers = [];
@@ -1117,13 +1285,8 @@ async function startApp(): Promise<void> {
   const chatRoot = el("div", { class: "chat-root" });
   app.chat = createChat(chatRoot, {
     onSend: async (parts, clientMessageId) => {
-      if (!app.socket.isLive()) {
-        app.chat?.setSendError("Offline: message not sent");
-        return false;
-      }
-      if (app.view === null && !(await createSessionForDraft())) return false;
-      const view = app.view;
-      if (view === null) return false;
+      const view = app.view ?? (await createSessionForDraft());
+      if (view === null || app.view !== view) return false;
       if (view.loading) {
         app.chat?.setSendError("Still loading this session");
         return false;
@@ -1191,11 +1354,6 @@ async function startApp(): Promise<void> {
       const view = app.view;
       if (view === null) {
         draftModel = sel;
-        scheduleRender();
-        return;
-      }
-      if (!app.socket.open) {
-        toast("Offline: model not changed");
         scheduleRender();
         return;
       }
@@ -1270,11 +1428,18 @@ async function startApp(): Promise<void> {
   app.socket.onEvent = onEvent;
   app.socket.onGap = onGap;
   app.socket.onDenied = (_topic, message) => toast(`Live updates unavailable: ${message}`);
-  app.socket.onState = (open) => app.chat?.setConnection(open);
+  app.socket.onState = (open) => {
+    if (socketLive === open) return;
+    socketLive = open;
+    if (open) app.chat?.setConnection(true);
+    restartUpdates();
+  };
   app.socket.onUnauthorized = showLogin;
-  app.socket.start();
+  transportActive = true;
+  syncTransport();
 
   app.projects = await api.listProjects();
+  app.chat.setConnection(true);
   app.providers = await api.listModels().catch(() => []);
   app.chat.setProjects(app.projects);
   loadPartTypes();

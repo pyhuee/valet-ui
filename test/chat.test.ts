@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { setPreference } from "../src/app/preferences";
 import type { SessionView } from "../src/app/state";
 import type {
   ChatMessage,
@@ -1552,21 +1553,39 @@ describe("session actions", () => {
     });
   });
 
-  test("user and assistant footers show the message time", () => {
+  test("footers update live and use the completion time for the assistant", () => {
     withActions((root, chat) => {
       const at = new Date(2026, 5, 4, 9, 7).getTime();
+      const done = new Date(2026, 5, 4, 13, 8).getTime();
       const timed = (id: string, seq: number, role: "user" | "assistant"): ChatMessage => ({
-        message: { ...message, id, seq, role, createdAt: at },
+        message: { ...message, id, seq, role, createdAt: at, updatedAt: done },
         parts: [{ ...textPart(), id: `prt_${id}`, messageId: id }],
       });
-      chat.update(
-        { ...viewWith([]), messages: [timed("msg_user", 1, "user"), timed("msg_agent", 2, "assistant")] },
-        [],
-      );
-      const stamp = new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-      const metas = root.querySelectorAll(".meta");
-      expect(metas).toHaveLength(2);
-      for (const meta of metas) expect(text(meta)).toContain(stamp);
+      const view = {
+        ...viewWith([]),
+        messages: [timed("msg_user", 1, "user"), timed("msg_agent", 2, "assistant")],
+      };
+      try {
+        for (const [format, hourCycle] of [
+          ["12h", "h12"],
+          ["24h", "h23"],
+        ] as const) {
+          setPreference("timeFormat", format);
+          chat.update(view, []);
+          const metas = root.querySelectorAll(".meta");
+          expect(metas).toHaveLength(2);
+          [at, done].forEach((time, i) => {
+            const stamp = new Date(time).toLocaleTimeString(undefined, {
+              hour: "numeric",
+              minute: "2-digit",
+              hourCycle,
+            });
+            expect(text(metas[i])).toContain(stamp);
+          });
+        }
+      } finally {
+        setPreference("timeFormat", "12h");
+      }
     });
   });
 

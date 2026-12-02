@@ -74,6 +74,20 @@ class FakeWebSocket {
 }
 
 describe("isLive", () => {
+  test("can remember topics when the browser has no WebSocket API", () => {
+    const g = globalThis as Record<string, unknown>;
+    const saved = g.WebSocket;
+    try {
+      g.WebSocket = undefined;
+      const sock = new CoreSocket("ws://app.test/ws");
+      sock.setTopics(["test"]);
+      sock.setTopics(["other"]);
+      expect(sock.isLive()).toBe(false);
+    } finally {
+      g.WebSocket = saved;
+    }
+  });
+
   test("false while connecting, true once open, false once the heartbeat goes silent", () => {
     const g = globalThis as Record<string, unknown>;
     const saved = { window: g.window, WebSocket: g.WebSocket, now: Date.now };

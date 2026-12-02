@@ -324,15 +324,23 @@ export function applyRunStatus(view: SessionView, runId: string, status: string)
   if (view.activeRunId === runId || view.activeRunId === null) view.runStatus = status;
 }
 
-/** Seeds the view from the agent's session state. A run that finished or started while the request was in flight wins over its stale active-run answer, so the run is only adopted when the view has none. */
-export function applySessionState(view: SessionView, state: SessionState): void {
+/** Polling replaces the active run and usage. Event-driven refreshes supplement the run events already applied. */
+export function applySessionState(view: SessionView, state: SessionState, authoritative = false): void {
   view.queued = state.pendingInputs.length;
   view.interactions = state.pendingInteractions.filter((i) => i.status === "pending");
-  if (view.activeRunId === null && state.activeRunId !== undefined) view.activeRunId = state.activeRunId;
+  if (authoritative) {
+    const active = state.activeRunId ?? null;
+    if (view.activeRunId !== active) view.runStatus = null;
+    view.activeRunId = active;
+  } else if (view.activeRunId === null && state.activeRunId !== undefined) {
+    view.activeRunId = state.activeRunId;
+  }
   const tokens = state.usage?.contextTokens;
-  if (view.contextTokens === null && typeof tokens === "number") view.contextTokens = tokens;
+  if ((authoritative || view.contextTokens === null) && typeof tokens === "number")
+    view.contextTokens = tokens;
   const win = state.usage?.contextWindow;
-  if (view.contextWindow === null && typeof win === "number" && win > 0) view.contextWindow = win;
+  if ((authoritative || view.contextWindow === null) && typeof win === "number" && win > 0)
+    view.contextWindow = win;
 }
 
 /** Forgets an interaction once it is answered, before the agent's next state snapshot says so. */

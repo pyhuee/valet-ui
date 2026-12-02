@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { firstRound, roundPieces, type WireEntry } from "./chunking";
-import { compressResponse } from "./compress";
+import { compressSessionResponse } from "./compress";
 import { type ChunkConfig, pageOf, roundBudget } from "./paging";
 import { upstreamHeaders } from "./proxy";
 
@@ -60,7 +60,7 @@ export async function pageResponse(req: Request, coreUrl: string, chunk: ChunkCo
       return Response.json({ error: "changed" }, { status: 409 });
     }
     const { pieces, done } = roundPieces(entries, partChars, budget, round);
-    return compressResponse(
+    return compressSessionResponse(
       req,
       Response.json({ page, round, pieces, done }, { headers: { "cache-control": "no-store" } }),
     );
@@ -69,9 +69,9 @@ export async function pageResponse(req: Request, coreUrl: string, chunk: ChunkCo
   const headers = { etag, "cache-control": "private, no-cache" };
   const sent = req.headers.get("if-none-match");
   if (sent?.split(",").some((t) => bare(t.trim()) === bare(etag))) {
-    return new Response(null, { status: 304, headers });
+    return compressSessionResponse(req, new Response(null, { status: 304, headers }));
   }
-  return compressResponse(
+  return compressSessionResponse(
     req,
     new Response(first, { headers: { ...headers, "content-type": "application/json" } }),
   );

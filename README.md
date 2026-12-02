@@ -8,9 +8,11 @@ The browser only ever talks to this plugin's port. The plugin relays `/api/*`, `
 
 The composer converts GitHub-style emoji shortcodes such as `:sob:` and `:+1:` to Unicode when you send a message. Use backticks or escape the opening colon to write a shortcode literally.
 
-## Compression and paged chats
+## Chat preferences
 
-Both are always on.
+Open **Settings → System → Chat preferences**. Changes apply immediately and are saved in this browser. The panel controls the new-chat model, reasoning effort and Fast mode, message time format, the expandable Working section, and whether Enter sends on desktop. It also controls HTTP compression for chat content and the WebSocket connection for chat updates. When WebSockets are unavailable or turned off, the UI polls over HTTP.
+
+## Compression and paged chats
 
 - The page, the bundle and relayed API responses are brotli or gzip compressed when the client accepts it. Only finite text bodies of 1 KB or more are compressed; ranges, event streams and binaries pass through. The page and bundle carry a content-hash ETag and revalidate with a 304.
 

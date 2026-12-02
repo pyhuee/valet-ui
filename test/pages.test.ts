@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chunkConfig, DEFAULT_CHUNK, pageOf, roundBudget } from "../src/paging";
 import { pagingFor } from "../src/app/state";
 import { startUiServer, type UiServer } from "../src/server";
+import { SESSION_COMPRESSION, SESSION_COMPRESSION_OFF } from "../src/session-transfer";
 
 describe("pageOf", () => {
   test("seqs start at 1 and fill a page before the next begins", () => {
@@ -129,6 +130,18 @@ describe("/ui/messages", () => {
       messages: unknown[];
     };
     expect(body.messages).toHaveLength(25);
+  });
+
+  test("the browser can opt out of compression without invalidating the page cache", async () => {
+    const compressed = await get("ses_1?page=1", { "accept-encoding": "br" });
+    const raw = await get("ses_1?page=1", { "accept-encoding": "br", ...SESSION_COMPRESSION_OFF });
+    expect(raw.headers.get("content-encoding")).toBeNull();
+    expect(raw.headers.get("vary")).toContain(SESSION_COMPRESSION);
+    expect(seen.at(-1)?.headers.get(SESSION_COMPRESSION)).toBeNull();
+    expect(await raw.json()).toEqual(await compressed.json());
+    const etag = compressed.headers.get("etag") as string;
+    const same = await get("ses_1?page=1", { ...SESSION_COMPRESSION_OFF, "if-none-match": etag });
+    expect(same.status).toBe(304);
   });
 
   test("an empty chat is page 0 with no messages", async () => {

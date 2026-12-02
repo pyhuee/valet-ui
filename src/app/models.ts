@@ -1,7 +1,7 @@
 // One catalog model → one picker family. Effort/fast are options on the
 // selection, not encoded in the model id.
 
-import type { ProviderModels } from "./types";
+import type { ModelRef, ProviderModels } from "./types";
 
 export interface ModelFamily {
   /** Catalog model id; unique within a provider. */
@@ -51,4 +51,21 @@ export function groupModels(providers: ProviderModels[]): ModelFamily[] {
     }
   }
   return families;
+}
+
+export function modelSelection(family: ModelFamily, previous?: ModelRef): ModelRef {
+  const effort = pickEffort(family, previous?.effort);
+  const fast = family.fast ? previous?.fast : undefined;
+  return {
+    provider: family.provider,
+    model: family.key,
+    ...(effort === undefined ? {} : { effort }),
+    ...(fast === undefined ? {} : { fast }),
+  };
+}
+
+export function availableModel(ref: ModelRef | null, providers: ProviderModels[]): ModelRef | undefined {
+  if (ref === null) return undefined;
+  const family = groupModels(providers).find((f) => f.provider === ref.provider && f.key === ref.model);
+  return family === undefined ? undefined : modelSelection(family, ref);
 }

@@ -2,6 +2,7 @@ import { el, leave } from "../dom";
 import { icon, iconButton } from "../icons";
 import { enter } from "../motion";
 import type { ContributionView, CorePluginSettings, SettingsGroup } from "../types";
+import { preferencesSection } from "./preferences";
 import { configPage, type FormDeps } from "./settings-form";
 import {
   buildSettingsPages,
@@ -20,7 +21,7 @@ export interface SettingsDeps extends FormDeps {
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 function builtinPages(): SettingsPage[] {
-  const page = (id: string, title: string, order: number, kind: "theme"): SettingsPage => ({
+  const page = (id: string, title: string, order: number, kind: "theme" | "preferences"): SettingsPage => ({
     id,
     title,
     group: "system",
@@ -30,11 +31,15 @@ function builtinPages(): SettingsPage[] {
     runtime: [],
     primary: false,
   });
-  return [page("ui-theme", "Themes", 900, "theme")];
+  return [
+    page("ui-preferences", "Chat preferences", -1, "preferences"),
+    page("ui-theme", "Themes", 900, "theme"),
+  ];
 }
 
-function pagePanel(page: SettingsPage, deps: SettingsDeps): HTMLElement {
+function pagePanel(page: SettingsPage, deps: SettingsDeps, signal: AbortSignal): HTMLElement {
   if (page.kind === "theme") return themeSection();
+  if (page.kind === "preferences") return preferencesSection(deps.listCatalog, signal);
   return configPage(page, deps);
 }
 
@@ -148,13 +153,14 @@ function drillDown(
   grouped: { group: SettingsGroup; pages: SettingsPage[] }[],
   deps: SettingsDeps,
   chrome: { title: HTMLElement; back: HTMLButtonElement },
+  signal: AbortSignal,
 ): { root: HTMLElement; back: () => boolean } {
   const panels = new Map<string, HTMLElement>();
   const pageOf = new Map<string, SettingsPage>();
   for (const g of grouped) {
     for (const p of g.pages) {
       pageOf.set(p.id, p);
-      panels.set(p.id, pagePanel(p, deps));
+      panels.set(p.id, pagePanel(p, deps, signal));
     }
   }
 
@@ -253,7 +259,7 @@ function drillDown(
   return { root, back };
 }
 
-/** Opens the settings dialog: one page per plugin and section (settings v3), plus Themes. */
+/** Opens the settings dialog: one page per plugin and section (settings v3), plus browser preferences and Themes. */
 export function openSettings(deps: SettingsDeps): void {
   if (document.querySelector(".modal-backdrop:not(.leaving)") !== null) return;
   const opener = document.activeElement as HTMLElement | null;
@@ -276,12 +282,18 @@ export function openSettings(deps: SettingsDeps): void {
   );
   const backdrop = el("div", { class: "modal-backdrop" }, dialog);
 
-  /** Null until the server pages have loaded, so the dialog never opens on a built-in page. */
+  /** Null until the server pages have loaded, so all sections mount together. */
   let pages: SettingsPage[] | null = null;
   let popLevel: (() => boolean) | null = null;
   const mq = matchMedia(NARROW_SETTINGS);
+  let panelScope = new AbortController();
+  let dismissed = false;
 
   const mount = (): void => {
+    if (dismissed) return;
+    panelScope.abort();
+    panelScope = new AbortController();
+    const { signal } = panelScope;
     popLevel = null;
     back.hidden = true;
     back.onclick = null;
@@ -291,7 +303,7 @@ export function openSettings(deps: SettingsDeps): void {
       return;
     }
     if (mq.matches) {
-      const drilled = drillDown(groupPages(pages), deps, { title, back });
+      const drilled = drillDown(groupPages(pages), deps, { title, back }, signal);
       popLevel = drilled.back;
       back.onclick = () => {
         popLevel?.();
@@ -302,7 +314,7 @@ export function openSettings(deps: SettingsDeps): void {
         list.map((p) => ({
           label: p.title,
           group: GROUP_LABEL[group],
-          panel: pagePanel(p, deps),
+          panel: pagePanel(p, deps, signal),
         })),
       );
       content.replaceChildren(tabbed(tabs));
@@ -315,6 +327,8 @@ export function openSettings(deps: SettingsDeps): void {
     dismiss();
   };
   function dismiss(): void {
+    dismissed = true;
+    panelScope.abort();
     leave(backdrop);
     document.removeEventListener("keydown", onKey);
     mq.removeEventListener("change", mount);

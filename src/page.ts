@@ -580,6 +580,13 @@ button.chip:active:not(:disabled) { transform: none; }
 .msg .bubble { white-space: normal; overflow-wrap: break-word; }
 .msg.user .bubble { background: var(--user); border-radius: var(--r-lg); border-bottom-right-radius: 8px; padding: 10px 16px; }
 .msg.assistant .bubble { padding: 0 2px; }
+.working > summary { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; color: var(--muted); font-size: 13px; cursor: pointer; list-style: none; }
+.working > summary::-webkit-details-marker { display: none; }
+.working > summary:hover { color: var(--text); }
+.working > summary .icon { width: 14px; height: 14px; }
+.working[open] > summary .icon { transform: rotate(90deg); }
+.working-body { display: grid; gap: 6px; margin: 2px 0 10px; padding-left: 12px; border-left: 1px solid var(--border); }
+.working:has(+ *) { margin-bottom: 8px; }
 .msg.system .bubble, .msg.tool .bubble { border: 1px dashed var(--border); border-radius: var(--r-md); padding: 8px 14px; color: var(--muted); font-size: 13px; }
 .msg.system.bare .bubble { border: none; padding: 0 2px; color: inherit; font-size: inherit; }
 .msg .bubble pre {

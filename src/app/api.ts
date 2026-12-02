@@ -1,9 +1,12 @@
 import type { ProjectFile } from "../file-types";
+import { SESSION_COMPRESSION_OFF } from "../session-transfer";
+import { uiPreferences } from "./preferences";
 import type {
   ChatMessage,
   CorePluginSettings,
   InteractionResponse,
   ModelInfo,
+  ModelRef,
   PartInput,
   PartType,
   PluginStatus,
@@ -41,7 +44,13 @@ export const isCommandHandled = (e: unknown): boolean =>
 /** Called when a non-auth request comes back 401 (session expired). */
 export const hooks = { onUnauthorized: (): void => {} };
 
-async function req<T>(method: string, path: string, body?: unknown, timeout = 15_000): Promise<T> {
+async function req<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  timeout = 15_000,
+  headers: Record<string, string> = {},
+): Promise<T> {
   let res: Response;
   let text: string;
   try {
@@ -49,9 +58,8 @@ async function req<T>(method: string, path: string, body?: unknown, timeout = 15
       method,
       credentials: "include",
       signal: AbortSignal.timeout(timeout),
-      ...(body === undefined
-        ? {}
-        : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      headers: body === undefined ? headers : { ...headers, "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     text = await res.text();
   } catch {
@@ -139,11 +147,20 @@ export const deleteProject = (projectId: string): Promise<Project> =>
 export const listSessions = (projectId: string): Promise<Session[]> =>
   get(`/api/core/sessions?projectId=${encodeURIComponent(projectId)}`);
 
-export const createSession = (projectId: string): Promise<Session> =>
-  req("POST", "/api/core/sessions", { projectId });
+export const createSession = (projectId: string, model?: ModelRef): Promise<Session> =>
+  req("POST", "/api/core/sessions", { projectId, ...(model === undefined ? {} : { settings: { model } }) });
+
+const sessionHeaders = (): Record<string, string> =>
+  uiPreferences().compressSession ? {} : SESSION_COMPRESSION_OFF;
 
 export const listMessages = (sessionId: string, limit = 200): Promise<ChatMessage[]> =>
-  get(`/api/core/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}`);
+  req(
+    "GET",
+    `/api/core/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}`,
+    undefined,
+    undefined,
+    sessionHeaders(),
+  );
 
 export interface RoundResult {
   pieces: { id: string; at: number; text: string }[];
@@ -165,7 +182,7 @@ async function uiGet(
       credentials: "include",
       cache: "no-store",
       signal: AbortSignal.timeout(30_000),
-      headers,
+      headers: { ...sessionHeaders(), ...headers },
     });
     return { res, text: await res.text() };
   } catch {
@@ -220,6 +237,7 @@ export const sendMessage = (
     `/api/core/sessions/${encodeURIComponent(sessionId)}/messages`,
     { role: "user", parts, clientMessageId, ...(delivery === undefined ? {} : { delivery }) },
     8_000,
+    sessionHeaders(),
   );
 
 function toBase64(bytes: Uint8Array): string {
@@ -292,10 +310,7 @@ export const updateSession = (
 export const deleteSession = (sessionId: string): Promise<Session> =>
   req("DELETE", `/api/core/sessions/${encodeURIComponent(sessionId)}`);
 
-export const setSessionModel = (
-  session: Session,
-  ref: { provider: string; model: string; effort?: string; fast?: boolean },
-): Promise<Session> => {
+export const setSessionModel = (session: Session, ref: ModelRef): Promise<Session> => {
   const fallbacks = session.settings.model?.fallbacks;
   return updateSession(session.id, {
     settings: {

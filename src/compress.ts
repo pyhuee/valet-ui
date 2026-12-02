@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
+import { SESSION_COMPRESSION } from "./session-transfer";
 
 const brotli = promisify(brotliCompress);
 const deflate = promisify(gzip);
@@ -72,6 +73,15 @@ export async function compressResponse(req: Request, res: Response): Promise<Res
   const etag = headers.get("etag");
   if (etag !== null) headers.set("etag", weak(etag));
   return new Response(await encode(body, encoding, "fast"), { status: res.status, headers });
+}
+
+export function compressSessionResponse(req: Request, res: Response): Promise<Response> {
+  res.headers.append("vary", SESSION_COMPRESSION);
+  if (req.headers.get(SESSION_COMPRESSION) === "off" || res.status === 304) {
+    res.headers.append("vary", "accept-encoding");
+    return Promise.resolve(res);
+  }
+  return compressResponse(req, res);
 }
 
 export interface Asset {
