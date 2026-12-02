@@ -683,8 +683,8 @@ function renderMessage(cm: ChatMessage, ui: PartUi, view: SessionView, anim: str
     if (shown !== undefined) meta.push(shown.model);
     if (cm.message.status !== "complete") meta.push(cm.message.status);
     const currentRun = view.activeRunId !== null && cm.message.runId === view.activeRunId;
-    if (cm.message.role === "user" || (assistant && !currentRun))
-      meta.push(messageTime(cm.message.createdAt));
+    if (cm.message.role === "user") meta.push(messageTime(cm.message.createdAt));
+    else if (assistant && !currentRun) meta.push(messageTime(cm.message.updatedAt));
     const copyable = cm.message.status === "complete" && copyText(cm) !== "";
     const forkable = cm.message.status === "complete" && (cm.message.role === "user" || assistant);
     if (meta.length > 0 || copyable || forkable) {
