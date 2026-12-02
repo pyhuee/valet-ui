@@ -509,11 +509,23 @@ function sidebarProps(
 }
 
 let renderQueued = false;
-function scheduleRender(): void {
+let fullRender = false;
+const streamedMessages = new Set<string>();
+
+function scheduleRender(messageId?: string): void {
+  if (messageId === undefined) fullRender = true;
+  else streamedMessages.add(messageId);
   if (renderQueued) return;
   renderQueued = true;
   requestAnimationFrame(() => {
     renderQueued = false;
+    if (!fullRender) {
+      app.chat?.updateDeltas(app.view, streamedMessages);
+      streamedMessages.clear();
+      return;
+    }
+    fullRender = false;
+    streamedMessages.clear();
     const open = app.view?.session;
     if (open !== undefined && open.lastMessageAt !== null) noteSeen(open.id, open.lastMessageAt);
     const unread = unreadSessions();
@@ -1075,17 +1087,18 @@ function onEvent(topic: string, name: string, data: unknown): void {
         break;
       }
       case "message.delta": {
-        const { refetch, appendedRunId } = applyDelta(view, data as MessageDelta);
+        const delta = data as MessageDelta;
+        const { refetch, appendedRunId } = applyDelta(view, delta);
         if (refetch) refetchMessagesSoon();
         if (appendedRunId !== null && appendedRunId === view.activeRunId) pulseThemeEffect();
-        break;
+        scheduleRender(delta.messageId);
+        return;
       }
       case "part.update": {
         const p = data as { messageId: string; part: Part };
         noteAnswer(view, p.part);
         if (isInteractionPart(p.part)) refreshStateSoon();
         if (!applyPartUpdate(view, p.messageId, p.part)) refetchMessagesSoon();
-        else scheduleRender();
         break;
       }
       case "message.complete":
@@ -1107,7 +1120,7 @@ function onEvent(topic: string, name: string, data: unknown): void {
       case "run.status": {
         const p = data as RunStatus;
         applyRunStatus(view, p.runId, p.status);
-        break;
+        return;
       }
       default:
         return;
@@ -1446,6 +1459,7 @@ async function startApp(projects?: Project[]): Promise<void> {
   app.projects = projects ?? (await api.listProjects());
   app.chat.setConnection(true);
   app.chat.setProjects(app.projects);
+  const models = api.listModels().catch(() => []);
   loadPartTypes();
   const remembered = (() => {
     try {
@@ -1460,7 +1474,6 @@ async function startApp(projects?: Project[]): Promise<void> {
   const target = pickSession(true);
   if (target !== undefined) await openSession(target.id);
   else scheduleRender();
-  const models = api.listModels().catch(() => []);
 }
 
 api.hooks.onUnauthorized = showLogin;
@@ -1488,6 +1501,7 @@ async function boot(): Promise<void> {
   }
 
   // A still-valid cookie skips the login screen entirely.
+  let projects: Project[];
   try {
     projects = await api.listProjects();
   } catch (e) {
@@ -1501,7 +1515,6 @@ async function boot(): Promise<void> {
     }
     return;
   }
-  let projects: Project[];
   await startApp(projects).catch(() => fatal("Couldn't load valet. Try reloading the page."));
 }
 

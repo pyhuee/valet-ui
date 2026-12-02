@@ -115,7 +115,7 @@ export function upsertSession(list: Session[], session: Session): Session[] {
 }
 
 function findMessage(view: SessionView, id: string): ChatMessage | undefined {
-  return view.messages.find((cm) => cm.message.id === id);
+  return view.messages.findLast((cm) => cm.message.id === id);
 }
 
 export function applyMessageCreate(view: SessionView, message: Message, parts: Part[]): void {

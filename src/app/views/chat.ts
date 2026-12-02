@@ -94,6 +94,7 @@ export interface ChatHandle {
     draft?: ModelRef,
     links?: SessionLinks,
   ): void;
+  updateDeltas(view: SessionView | null, changed: ReadonlySet<string>): void;
   setConnection(open: boolean): void;
   setSendError(message: string | null): void;
   /** Core's part type registry; custom parts look their kind up here. */
@@ -862,7 +863,10 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   const bodyStick = new Map<string, boolean>();
   const partTypes = new Map<string, PartType>();
   let typesRev = 0;
-  const cache = new Map<string, { sig: string; nodes: HTMLElement[]; anim: string; born: number }>();
+  const cache = new Map<
+    string,
+    { sig: string; nodes: HTMLElement[]; anim: string; born: number; ticking: boolean }
+  >();
   let primed = false;
   /** First message of the previous render; anything sorted before it is history being added above. */
   let firstId: string | null = null;
@@ -1400,23 +1404,25 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     }
   };
 
-  function renderMessages(view: SessionView): void {
+  let outcomes = new Map<string, InteractionOutcome>();
+  let bound = new Map<string, SubRow[]>();
+  const subagentMessages = new Set<string>();
+  function renderMessages(view: SessionView, deltas?: ReadonlySet<string>): void {
     const scrollTops = new Map<string, number>();
-    /** Nodes of the messages rebuilt or patched in this pass; unchanged messages are never read or written. */
     const touched: HTMLElement[] = [];
     const runningTools = new Set<string>();
-    let liveReasoning = false;
-    let liveWork = false;
     const hideWork = uiPreferences().hideWork;
-    for (const cm of view.messages) {
-      if (hideWork && cm.message.status === "streaming" && cm.parts.length > 0) liveWork = true;
-      for (const p of cm.parts) {
-        if (p.data.type === "tool-call" && p.data.status === "running") runningTools.add(p.id);
-        if (p.data.type === "reasoning" && p.status === "streaming") liveReasoning = true;
+    if (deltas === undefined) {
+      outcomes = interactionOutcomes(view);
+      subagentMessages.clear();
+      for (const cm of view.messages) {
+        if (cm.parts.some((p) => p.data.type === "tool-call" && isSubagentCall(p.data))) {
+          subagentMessages.add(cm.message.id);
+        }
       }
     }
-    const bound = bindSubs(view.messages, subs);
-    const outcomes = interactionOutcomes(view);
+    const rebind = deltas === undefined || [...deltas].some((id) => subagentMessages.has(id));
+    if (rebind) bound = subagentMessages.size === 0 ? new Map() : bindSubs(view.messages, subs);
     const ui: PartUi = {
       subs: bound,
       openState,
@@ -1434,11 +1440,16 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     const nodes: HTMLElement[] = [];
     const fading: string[] = [];
     let reachedFirst = firstId === null;
+    let anyRunning = false;
     for (const cm of view.messages) {
       const id = cm.message.id;
       if (id === firstId) reachedFirst = true;
-      const sig = messageSig(cm, view, showAll, bound, typesRev, outcomes);
       let hit = cache.get(id);
+      // A delta only changes its own message, except when a tool's output changes subagent bindings.
+      const sig =
+        hit !== undefined && deltas !== undefined && !deltas.has(id) && !(rebind && subagentMessages.has(id))
+          ? hit.sig
+          : messageSig(cm, view, showAll, bound, typesRev, outcomes);
       if (hit === undefined || hit.sig !== sig) {
         // New messages animate in once; a re-render mid-entrance resumes it. History added above the
         // old first message never animates: it is off screen, and scrolling would only replay it.
@@ -1446,6 +1457,13 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
         const entry = !reachedFirst ? "" : primed ? "enter" : "fade";
         const anim = hit === undefined ? entry : now - born < entranceMs(cm) ? hit.anim : "";
         const fresh = renderMessage(cm, ui, view, anim);
+        let ticking = hideWork && cm.message.status === "streaming" && cm.parts.length > 0;
+        for (const p of cm.parts) {
+          if (p.data.type === "tool-call" && p.data.status === "running") {
+            runningTools.add(p.id);
+            ticking = true;
+          } else if (p.data.type === "reasoning" && p.status === "streaming") ticking = true;
+        }
         if (hit !== undefined) readBodyScroll(hit.nodes, scrollTops);
         if (hit !== undefined && hit.nodes.length === fresh.length) {
           const streaming = cm.message.status === "streaming";
@@ -1456,16 +1474,17 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
             if (n.style.animationDelay !== "") next.style.animationDelay = n.style.animationDelay;
             morph(n, next, streaming ? streamIn : undefined);
           });
-          hit = { ...hit, sig, anim };
+          hit = { ...hit, sig, anim, ticking };
           touched.push(...hit.nodes);
         } else {
           if (anim !== "" && born < now) for (const n of fresh) n.style.animationDelay = `${born - now}ms`;
-          hit = { sig, anim, born, nodes: fresh };
+          hit = { sig, anim, born, nodes: fresh, ticking };
           if (anim === "fade") fading.push(id);
           touched.push(...fresh);
         }
         cache.set(id, hit);
       }
+      anyRunning ||= hit.ticking;
       live.add(id);
       nodes.push(...hit.nodes);
     }
@@ -1477,9 +1496,10 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     if (view.loading) nodes.push(loader);
     else if (view.messages.length === 0) nodes.push(el("div", { class: "empty", text: "No messages yet" }));
     // A pass that changed nothing on screen (a usage update, the sidebar's minute tick) skips every layout read and write.
-    const changed = touched.length > 0 || !sameChildren(messages, nodes);
+    const reordered = !sameChildren(messages, nodes);
+    const changed = touched.length > 0 || reordered;
     const anchor = changed && view.paging !== null && !stickToBottom ? viewAnchor() : null;
-    reconcile(messages, nodes);
+    if (reordered) reconcile(messages, nodes);
     writeBodyScroll(touched, scrollTops, runningTools);
     if (changed) {
       if (stickToBottom) messages.scrollTop = messages.scrollHeight;
@@ -1489,7 +1509,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     }
     if (fading.length > 0) trimEntrances(fading);
     askOlder();
-    syncTick(runningTools.size > 0 || liveReasoning || liveWork);
+    syncTick(anyRunning);
   }
 
   /** Rewrites the elapsed time on running and thinking steps in place; the messages themselves are not re-rendered. */
@@ -1687,9 +1707,14 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
       renderMessages(view);
       if (composerFrom !== null) glide(composerWrap, composerFrom);
       // The previous chat's images left the DOM in that render; the new chat keeps any it shares.
-      const keep = new Set(blobIds(view));
-      releaseBlobs(released.filter((id) => !keep.has(id)));
-      released = [];
+      if (released.length > 0) {
+        const keep = new Set(blobIds(view));
+        releaseBlobs(released.filter((id) => !keep.has(id)));
+        released = [];
+      }
+    },
+    updateDeltas(view, changed) {
+      if (view !== null && current === view) renderMessages(view, changed);
     },
     setConnection(open) {
       if (connOpen === open) return;
