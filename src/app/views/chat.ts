@@ -41,7 +41,14 @@ import type {
   Project,
   ProviderModels,
 } from "../types";
-import { workedLabel, workingLabel, workingParts, workStartedAt } from "../working";
+import {
+  activityLabel,
+  isWorkStep,
+  workedLabel,
+  workingLabel,
+  workPartCount,
+  workStartedAt,
+} from "../working";
 import { createFileDrop } from "../file-drop";
 import { createAttachments, filePart } from "./attachments";
 import { emojiSuggestions } from "./emoji-suggestions";
@@ -215,7 +222,8 @@ interface PartUi {
   /** part id -> the subagents its call started. */
   subs: Map<string, SubRow[]>;
   openState: Map<string, boolean>;
-  workOpen: Set<string>;
+  workOpen: Map<string, boolean>;
+  workStart: { id: string; since: number } | undefined;
   showAll: Map<string, boolean>;
   bodyStick: Map<string, boolean>;
   partTypes: Map<string, PartType>;
@@ -597,6 +605,82 @@ function messageSig(
   return `${timeFormat}|${hideWork}|${cm.message.status}|${cm.message.updatedAt}|${currentRun}|${err}|${types}|${parts.join(",")}`;
 }
 
+function workDisclosure(
+  kind: "working" | "work-activity",
+  key: string,
+  label: HTMLElement,
+  body: HTMLElement,
+  state: Map<string, boolean>,
+  initiallyOpen = false,
+): HTMLDetailsElement {
+  const details = el(
+    "details",
+    { class: `work-disclosure ${kind}`, "data-work-id": key },
+    el("summary", {}, label, icon("chevronRight")),
+    body,
+  );
+  details.open = state.get(key) ?? initiallyOpen;
+  return details;
+}
+
+function workingDisclosure(
+  id: string,
+  parts: Part[],
+  since: number | null,
+  state: Map<string, boolean>,
+  body: HTMLElement,
+): HTMLDetailsElement {
+  const label = el(
+    "span",
+    { class: "working-status" },
+    since === null ? workedLabel(parts) : workingLabel(since),
+  );
+  if (since !== null) markLive(label, "working", since);
+  // A manual override applies only to its own phase. Completion always closes the live disclosure.
+  const key = `${since === null ? "done" : "live"}:${id}`;
+  return workDisclosure("working", key, label, body, state, since !== null);
+}
+
+function renderWork(parts: Part[], ui: PartUi): HTMLElement {
+  const body = el("div", { class: "working-body" });
+  let steps: Part[] = [];
+  const flush = (): void => {
+    const first = steps[0];
+    if (first === undefined) return;
+    const content = el("div", { class: "work-activity-body" });
+    for (const step of steps) {
+      const node = renderPart(step, ui);
+      if (node !== null) content.append(node);
+    }
+    body.append(
+      workDisclosure(
+        "work-activity",
+        `activity:${first.id}`,
+        el("span", {}, activityLabel(steps)),
+        content,
+        ui.workOpen,
+      ),
+    );
+    steps = [];
+  };
+
+  for (const part of parts) {
+    if (isWorkStep(part)) {
+      steps.push(part);
+      continue;
+    }
+    flush();
+    const d = part.data;
+    const node =
+      d.type === "compaction"
+        ? el("div", { class: "part-notice", text: compactionLabel(d) })
+        : renderPart(part, ui);
+    if (node !== null) body.append(node);
+  }
+  flush();
+  return body;
+}
+
 /** Renders a message as one or more flow elements: non-error notice parts
  * break out of the bubble into a full-width divider, splitting the message
  * into a new `.msg` chunk on either side. A system message of only custom
@@ -634,31 +718,20 @@ function renderMessage(cm: ChatMessage, ui: PartUi, view: SessionView, anim: str
     if (run.length > 0) currentBubble().append(imageFigures(run));
     run = [];
   };
-  const work = uiPreferences().hideWork ? workingParts(cm) : [];
-  const workIds = new Set(work.map((p) => p.id));
-  let workBody: HTMLElement | null = null;
-  for (const part of cm.parts) {
+  const hideWork = uiPreferences().hideWork;
+  const workCount = hideWork ? workPartCount(cm) : 0;
+  const working = hideWork && cm.message.role === "assistant" && cm.message.status === "streaming";
+  if (working || workCount > 0) {
+    const parts = cm.parts.slice(0, workCount);
+    const first = parts.length > 0 ? workStartedAt(parts) : cm.message.createdAt;
+    const observed = ui.workStart?.id === cm.message.runId ? ui.workStart.since : first;
+    const since = working ? Math.min(first, observed) : null;
+    currentBubble().append(
+      workingDisclosure(cm.message.runId ?? cm.message.id, parts, since, ui.workOpen, renderWork(parts, ui)),
+    );
+  }
+  for (const part of cm.parts.slice(workCount)) {
     const d = part.data;
-    if (workIds.has(part.id)) {
-      flushRun();
-      if (workBody === null) {
-        const details = el("details", { class: "working", "data-work-id": cm.message.id });
-        details.open = ui.workOpen.has(cm.message.id);
-        workBody = el("div", { class: "working-body" });
-        const since = cm.message.status === "streaming" ? workStartedAt(work) : null;
-        const label = el(
-          "span",
-          { class: "working-status" },
-          since === null ? workedLabel(work) : workingLabel(since),
-        );
-        if (since !== null) markLive(label, "working", since);
-        details.append(el("summary", {}, label, icon("chevronRight")), workBody);
-        currentBubble().append(details);
-      }
-      const node = renderPart(part, ui);
-      if (node !== null) workBody.append(node);
-      continue;
-    }
     if (isImage(d)) {
       if (!user) run.push(d);
       continue;
@@ -699,7 +772,7 @@ function renderMessage(cm: ChatMessage, ui: PartUi, view: SessionView, anim: str
           text: runError === undefined ? "Reply failed" : runError,
         }),
       );
-    } else if (cm.message.status === "streaming") {
+    } else if (cm.message.status === "streaming" && !working) {
       b.append(el("span", { class: "hint", text: "…" }));
     }
   }
@@ -858,7 +931,8 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
   let current: SessionView | null = null;
   let sessionId: string | null = null;
   const openState = new Map<string, boolean>();
-  const workOpen = new Set<string>();
+  const workOpen = new Map<string, boolean>();
+  let pendingWork: { id: string; since: number; node: HTMLElement } | undefined;
   const showAll = new Map<string, boolean>();
   const bodyStick = new Map<string, boolean>();
   const partTypes = new Map<string, PartType>();
@@ -1149,12 +1223,11 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     }
   });
   messages.addEventListener("click", (ev) => {
-    const summary = (ev.target as Element | null)?.closest(".working > summary");
+    const summary = (ev.target as Element | null)?.closest(".work-disclosure > summary");
     const work = summary?.parentElement as HTMLDetailsElement | undefined;
     if (work != null && work.dataset.workId !== undefined) {
       const opening = !work.open;
-      if (opening) workOpen.add(work.dataset.workId);
-      else workOpen.delete(work.dataset.workId);
+      workOpen.set(work.dataset.workId, opening);
       animateDisclosure(work, opening);
       return;
     }
@@ -1427,6 +1500,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
       subs: bound,
       openState,
       workOpen,
+      workStart: pendingWork,
       showAll,
       bodyStick,
       partTypes,
@@ -1441,7 +1515,10 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     const fading: string[] = [];
     let reachedFirst = firstId === null;
     let anyRunning = false;
+    let hasReply = false;
+    const runId = view.activeRunId;
     for (const cm of view.messages) {
+      hasReply ||= cm.message.role === "assistant" && cm.message.runId === runId;
       const id = cm.message.id;
       if (id === firstId) reachedFirst = true;
       let hit = cache.get(id);
@@ -1457,7 +1534,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
         const entry = !reachedFirst ? "" : primed ? "enter" : "fade";
         const anim = hit === undefined ? entry : now - born < entranceMs(cm) ? hit.anim : "";
         const fresh = renderMessage(cm, ui, view, anim);
-        let ticking = hideWork && cm.message.status === "streaming" && cm.parts.length > 0;
+        let ticking = hideWork && cm.message.role === "assistant" && cm.message.status === "streaming";
         for (const p of cm.parts) {
           if (p.data.type === "tool-call" && p.data.status === "running") {
             runningTools.add(p.id);
@@ -1488,13 +1565,28 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
       live.add(id);
       nodes.push(...hit.nodes);
     }
+    const awaitingReply = hideWork && runId !== null && !view.loading && !hasReply;
+    if (awaitingReply) {
+      if (pendingWork?.id !== runId) {
+        const details = workingDisclosure(runId, [], now, workOpen, el("div", { class: "working-body" }));
+        pendingWork = {
+          id: runId,
+          since: now,
+          node: el("div", { class: "msg assistant" }, el("div", { class: "bubble" }, details)),
+        };
+      }
+      nodes.push(pendingWork.node);
+    } else if (pendingWork?.id !== runId || !hideWork) {
+      pendingWork = undefined;
+    }
     firstId = view.messages[0]?.message.id ?? null;
     // The loading placeholder is not the chat's first render: its messages still get the load animation.
     if (!view.loading) primed = true;
     for (const id of cache.keys()) if (!live.has(id)) cache.delete(id);
     if (view.paging?.older != null) nodes.unshift(olderLoader);
     if (view.loading) nodes.push(loader);
-    else if (view.messages.length === 0) nodes.push(el("div", { class: "empty", text: "No messages yet" }));
+    else if (view.messages.length === 0 && !awaitingReply)
+      nodes.push(el("div", { class: "empty", text: "No messages yet" }));
     // A pass that changed nothing on screen (a usage update, the sidebar's minute tick) skips every layout read and write.
     const reordered = !sameChildren(messages, nodes);
     const changed = touched.length > 0 || reordered;
@@ -1509,7 +1601,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
     }
     if (fading.length > 0) trimEntrances(fading);
     askOlder();
-    syncTick(anyRunning);
+    syncTick(anyRunning || awaitingReply);
   }
 
   /** Rewrites the elapsed time on running and thinking steps in place; the messages themselves are not re-rendered. */
@@ -1641,6 +1733,7 @@ export function createChat(root: HTMLElement, cb: ChatCallbacks): ChatHandle {
         }
         openState.clear();
         workOpen.clear();
+        pendingWork = undefined;
         showAll.clear();
         bodyStick.clear();
         cache.clear();

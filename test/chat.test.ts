@@ -641,7 +641,10 @@ describe("render cost", () => {
     const savedDocument = g.document;
     const realNow = Date.now;
     let t = 1_000_000;
-    g.document = { createElement: (tag: string) => new FakeEl(tag) };
+    g.document = {
+      createElement: (tag: string) => new FakeEl(tag),
+      createTextNode: (value: string) => new FakeText(value),
+    };
     Date.now = () => t;
     try {
       const root = new FakeEl("div");
@@ -731,6 +734,53 @@ describe("render cost", () => {
       setPreference("hideWork", false);
       g.setInterval = savedSetInterval;
       g.clearInterval = savedClearInterval;
+    }
+  });
+
+  test("Working opens with the run and separates dialogue from collapsed activity", () => {
+    setPreference("hideWork", true);
+    try {
+      withChat((chat, root) => {
+        const runId = "run_1";
+        const view: SessionView = { ...viewWith([]), activeRunId: runId, messages: [] };
+        chat.update(view, []);
+        const working = () => findByClass(root, "working") as FakeEl;
+        expect(working().open).toBe(true);
+
+        const dialogue = (id: string, words: string): Part =>
+          toolPart({}, { id, type: "text", data: { type: "text", text: words } });
+        const parts = [
+          dialogue("p1", "First I’ll check."),
+          toolPart({}, { id: "p2", type: "reasoning", data: { type: "reasoning", text: "Private thought" } }),
+          toolPart({}, { id: "p3" }),
+          dialogue("p4", "One more step."),
+          toolPart({}, { id: "p5" }),
+          dialogue("p6", "Final answer."),
+        ];
+        view.messages.push({ message: { ...message, runId, status: "streaming" }, parts });
+        chat.update(view, []);
+
+        const workBody = findByClass(working(), "working-body") as FakeEl;
+        const phases = workBody.children as FakeEl[];
+        expect(working().open).toBe(true);
+        expect(phases.map(text)).toEqual([
+          "First I’ll check.",
+          expect.stringContaining("Thinking · 1 tool call"),
+          "One more step.",
+          expect.stringContaining("1 tool call"),
+          "Final answer.",
+        ]);
+        expect(phases.filter((phase) => phase.tag === "details").every((phase) => !phase.open)).toBe(true);
+
+        view.messages[0] = { message: { ...message, runId, status: "complete" }, parts };
+        view.activeRunId = null;
+        chat.update(view, []);
+        expect(working().open).toBe(false);
+        expect(text(working())).not.toContain("Final answer.");
+        expect(text(root)).toContain("Final answer.");
+      });
+    } finally {
+      setPreference("hideWork", false);
     }
   });
 

@@ -1,17 +1,21 @@
 import type { ChatMessage, Part } from "./types";
 
-function isStep(part: Part): boolean {
+export function isWorkStep(part: Part): boolean {
   return part.data.type === "reasoning" || part.data.type === "tool-call";
 }
 
-// spec-gap: the stream has no commentary/final marker. Once it ends, text after the last work step is the answer.
-export function workingParts(cm: ChatMessage): Part[] {
-  if (cm.message.role !== "assistant") return cm.parts.filter(isStep);
-  const lastStep = cm.parts.findLastIndex((part) => isStep(part) || part.data.type === "interaction-request");
-  return cm.parts.filter(
-    (part, index) =>
-      isStep(part) || (part.data.type === "text" && (cm.message.status === "streaming" || index < lastStep)),
-  );
+// spec-gap: the stream has no commentary/final marker. The final answer follows the last work step.
+export function workPartCount(cm: ChatMessage): number {
+  if (cm.message.role !== "assistant") return 0;
+  if (cm.message.status === "streaming") return cm.parts.length;
+  return cm.parts.findLastIndex((part) => isWorkStep(part) || part.data.type === "interaction-request") + 1;
+}
+
+export function activityLabel(parts: Part[]): string {
+  const tools = parts.filter((part) => part.data.type === "tool-call").length;
+  const calls = tools === 1 ? "1 tool call" : `${tools} tool calls`;
+  if (tools === parts.length) return calls;
+  return tools === 0 ? "Thinking" : `Thinking · ${calls}`;
 }
 
 export const workStartedAt = (parts: Part[]): number => Math.min(...parts.map((part) => part.createdAt));
