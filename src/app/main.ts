@@ -1046,15 +1046,16 @@ function onEvent(topic: string, name: string, data: unknown): void {
       if (name === "session.create") syncTopics();
       if (app.view?.session.id === payload.session.id) app.view.session = payload.session;
     } else if (name === "session.move") {
-      const { sessions = [] } = data as { sessions?: Session[] };
+      const { removedSessionIds = [], sessions = [] } = data as {
+        removedSessionIds?: string[];
+        sessions?: Session[];
+      };
+      const removed = new Set(removedSessionIds);
+      app.sessions = app.sessions.filter((session) => !removed.has(session.id));
+      if (app.view && removed.has(app.view.session.id)) app.view = null;
       for (const session of sessions) {
-        if (session.projectId === app.projectId) {
-          app.sessions = upsertSession(app.sessions, session);
-          if (app.view?.session.id === session.id) app.view.session = session;
-        } else {
-          app.sessions = app.sessions.filter((entry) => entry.id !== session.id);
-          if (app.view?.session.id === session.id) app.view = null;
-        }
+        app.sessions = upsertSession(app.sessions, session);
+        if (app.view?.session.id === session.id) app.view.session = session;
       }
       syncTopics();
     } else if (name === "session.delete") {
