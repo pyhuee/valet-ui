@@ -587,7 +587,8 @@ function messageSig(
   });
   const err = cm.message.runId === null ? "" : (view.runErrors.get(cm.message.runId) ?? "");
   const types = cm.parts.some((p) => p.data.type === "custom") ? typesRev : "";
-  return `${cm.message.status}|${cm.message.updatedAt}|${err}|${types}|${parts.join(",")}`;
+  const currentRun = view.activeRunId !== null && cm.message.runId === view.activeRunId;
+  return `${cm.message.status}|${cm.message.updatedAt}|${currentRun}|${err}|${types}|${parts.join(",")}`;
 }
 
 /** Renders a message as one or more flow elements: non-error notice parts
@@ -681,7 +682,9 @@ function renderMessage(cm: ChatMessage, ui: PartUi, view: SessionView, anim: str
     const meta: string[] = [];
     if (shown !== undefined) meta.push(shown.model);
     if (cm.message.status !== "complete") meta.push(cm.message.status);
-    if (cm.message.role === "user" || assistant) meta.push(messageTime(cm.message.createdAt));
+    const currentRun = view.activeRunId !== null && cm.message.runId === view.activeRunId;
+    if (cm.message.role === "user" || (assistant && !currentRun))
+      meta.push(messageTime(cm.message.createdAt));
     const copyable = cm.message.status === "complete" && copyText(cm) !== "";
     const forkable = cm.message.status === "complete" && (cm.message.role === "user" || assistant);
     if (meta.length > 0 || copyable || forkable) {
