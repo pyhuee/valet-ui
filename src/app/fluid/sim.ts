@@ -206,6 +206,11 @@ export function startFluid(): ThemeEffect | null {
   };
   resize();
   let fb = buffers();
+  let sizeChanged = false;
+  const observer = new ResizeObserver(() => {
+    sizeChanged = true;
+  });
+  observer.observe(canvas);
 
   const splat = (x: number, y: number, dx: number, dy: number, color: Color): void => {
     splatP.bind();
@@ -393,7 +398,26 @@ export function startFluid(): ThemeEffect | null {
   const update = (now: number): void => {
     const dt = Math.min((now - last) / 1000, 0.016666);
     last = now;
-    if (resize()) fb = buffers(fb);
+    if (sizeChanged) {
+      sizeChanged = false;
+      if (resize()) {
+        const sim = resolution(config.SIM_RESOLUTION);
+        const dye = resolution(config.DYE_RESOLUTION);
+        const bloom = resolution(config.BLOOM_RESOLUTION);
+        const rays = resolution(config.SUNRAYS_RESOLUTION);
+        if (
+          sim.w !== fb.velocity.width ||
+          sim.h !== fb.velocity.height ||
+          dye.w !== fb.dye.width ||
+          dye.h !== fb.dye.height ||
+          bloom.w !== fb.bloom.width ||
+          bloom.h !== fb.bloom.height ||
+          rays.w !== fb.rays.width ||
+          rays.h !== fb.rays.height
+        )
+          fb = buffers(fb);
+      }
+    }
     colorTimer += dt * config.COLOR_UPDATE_SPEED;
     if (colorTimer >= 1) {
       colorTimer %= 1;
@@ -441,6 +465,7 @@ export function startFluid(): ThemeEffect | null {
     },
     stop() {
       cancelAnimationFrame(frame);
+      observer.disconnect();
       window.removeEventListener("pointermove", onMove);
       lose();
     },
